@@ -34,7 +34,7 @@ jobs:
           curl -fL https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/sql-wasm.wasm -o www/vendor/sql-wasm.wasm
           curl -fL https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2 -o www/vendor/supabase.js
           curl -fL https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.js -o www/vendor/lucide.min.js
-          printf '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n' > tailwind.input.css
+          printf '@tailwind base;\\n@tailwind components;\\n@tailwind utilities;\\n' > tailwind.input.css
           npx tailwindcss -i ./tailwind.input.css -o ./www/app.css --content ./index.html --minify
       - name: Add and sync Android platform
         run: |
@@ -55,7 +55,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
       - name: Install dependencies
         run: npm install
       - name: Prepare web assets
@@ -65,9 +64,9 @@ jobs:
           Copy-Item index.html,db.js,sync.js,config.js -Destination www/
           Invoke-WebRequest https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/sql-wasm.js -OutFile www/vendor/sql-wasm.js
           Invoke-WebRequest https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/sql-wasm.wasm -OutFile www/vendor/sql-wasm.wasm
-          Invoke-WebRequest https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js -OutFile www/vendor/supabase.js
+          Invoke-WebRequest https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2 -OutFile www/vendor/supabase.js
           Invoke-WebRequest https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.js -OutFile www/vendor/lucide.min.js
-          '@tailwind base;`n@tailwind components;`n@tailwind utilities;' | Set-Content tailwind.input.css
+          "@tailwind base;`n@tailwind components;`n@tailwind utilities;" | Set-Content tailwind.input.css
           npx tailwindcss -i ./tailwind.input.css -o ./www/app.css --content ./index.html --minify
       - name: Build Windows installer
         run: npx electron-builder --win nsis
