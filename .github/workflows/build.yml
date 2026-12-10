@@ -72,7 +72,7 @@ jobs:
           "@tailwind base;`n@tailwind components;`n@tailwind utilities;" | Set-Content tailwind.input.css
           npx tailwindcss -i ./tailwind.input.css -o ./www/app.css --content ./index.html --minify
       - name: Build Windows installer
-        run: npx electron-builder --win nsis
+        run: npx electron-builder --win nsis --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: Little-Accountant-Windows-EXE
