@@ -17,6 +17,11 @@ create index if not exists sync_events_user_id_id_idx
 
 alter table public.sync_events enable row level security;
 
+-- Explicit least-privilege Data API grants; anonymous users get no access.
+revoke all on table public.sync_events from anon, authenticated;
+grant select, insert, update on table public.sync_events to authenticated;
+grant usage, select on sequence public.sync_events_id_seq to authenticated;
+
 drop policy if exists sync_events_select_own on public.sync_events;
 create policy sync_events_select_own on public.sync_events
   for select to authenticated using (auth.uid() = user_id);
