@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>المحاسب الصغير - إدارة الديون والحسابات</title>
+    <style>
+        /* تخصيص شريط التمرير ليتناسب مع مظهر التطبيقات */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        /* تأثير اللمس للأزرار مثل الأندرويد */
+        .tap-effect:active {
+            transform: scale(0.97);
+            transition: transform 0.1s ease;
+        }
+        /* إخفاء شريط التمرير الأفقي للتبويبات */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* حركات النوافذ المنبثقة */
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.2s ease-out forwards;
+        }
+    </style>
+    <link rel="stylesheet" href="./app.css">
+    <script src="./vendor/lucide.min.js"></script>
+    <script src="./vendor/supabase.js"></script>
+    <script src="./vendor/sql-wasm.js"></script>
+    <script src="./config.js"></script>
+    <script src="./db.js"></script>
+    <script src="./sync.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased selection:bg-emerald-500 selection:text-white">
+
+    <!-- الحاوية الرئيسية المحاكية لشاشة الهاتف على الشاشات الكبيرة وملء الشاشة على الجوال -->
+    <div id="app-container" class="max-w-lg mx-auto bg-slate-50 min-h-screen shadow-2xl relative flex flex-col pb-24">
+        
+        <!-- الشريط العلوي (App Bar) -->
+        <header class="bg-gradient-to-l from-slate-900 via-slate-800 to-emerald-950 text-white sticky top-0 z-30 shadow-md">
+            <div class="px-4 py-3.5 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400 shadow-inner">
+                        <i data-lucide="wallet" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-extrabold tracking-wide leading-tight">المحاسب الصغير</h1>
+                        <p class="text-[11px] text-slate-300 font-medium">إدارة الديون والحسابات الذكية</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center gap-1.5">
+                    <!-- زر البحث السريع -->
+                    <button onclick="toggleSearch()" class="p-2.5 rounded-full hover:bg-white/10 transition tap-effect" title="بحث سريع">
+                        <i data-lucide="search" class="w-5 h-5 text-slate-200"></i>
+                    </button>
+                    <!-- زر إدارة التصنيفات البارز في الشريط العلوي -->
+                    <button onclick="openCategoriesModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-extrabold text-emerald-300 transition tap-effect" title="إدارة التصنيفات">
+                        <i data-lucide="settings-2" class="w-4 h-4"></i>
+                        <span class="hidden xs:inline sm:inline">التصنيفات</span>
+                    </button>
+                    <!-- زر النسخ الاحتياطي والتصدير -->
+                    <button onclick="openBackupModal()" class="p-2.5 rounded-full hover:bg-white/10 transition tap-effect" title="النسخ الاحتياطي والبيانات">
+                        <i data-lucide="database-backup" class="w-5 h-5 text-emerald-400"></i>
+                    </button>
+                    <button onclick="startCloudSync()" class="p-2.5 rounded-full hover:bg-white/10 transition tap-effect" title="تسجيل الدخول والمزامنة السحابية">
+                        <i data-lucide="cloud-upload" class="w-5 h-5 text-sky-300"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="px-4 pb-2 text-[10px] text-slate-300 flex items-center justify-between">
+                <span>قاعدة بيانات SQLite محلية على الجهاز</span>
+                <span id="sync-status">حفظ محلي - بانتظار المزامنة</span>
+            </div>
+
+            <!-- شريط البحث المنسدل -->
+            <div id="search-bar" class="hidden px-4 pb-3 animate-fade-in">
+                <div class="relative">
+                    <input type="text" id="search-input" oninput="renderAccounts()" placeholder="ابحث باسم العميل أو رقم الهاتف..." 
+                           class="w-full bg-slate-800/90 text-white placeholder-slate-400 text-sm rounded-xl py-2.5 pr-10 pl-8 border border-slate-700 focus:outline-none focus:border-emerald-500">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3.5 top-3"></i>
+                    <button onclick="clearSearch()" class="absolute left-2.5 top-2.5 text-slate-400 hover:text-white">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- بطاقة الملخص المالي -->
+        <section class="px-4 pt-4 pb-2">
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+                <!-- محدد العملة للملخص الإجمالي -->
+                <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
+                    <span class="text-xs font-bold text-slate-500 flex items-center gap-1.5">
+                        <i data-lucide="pie-chart" class="w-4 h-4 text-emerald-600"></i>
+                        الملخص المالي العام
+                    </span>
+                    <div class="flex bg-slate-100 p-0.5 rounded-lg text-xs font-bold" id="currency-filter-tabs">
+                        <button onclick="setSummaryCurrency('YER')" data-curr="YER" class="curr-tab px-2.5 py-1 rounded-md bg-slate-900 text-white transition">ر.ي</button>
+                        <button onclick="setSummaryCurrency('SAR')" data-curr="SAR" class="curr-tab px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">ر.س</button>
+                        <button onclick="setSummaryCurrency('USD')" data-curr="USD" class="curr-tab px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">$</button>
+                    </div>
+                </div>
+
+                <!-- الأرقام الثلاثة: لك / عليك / الصافي -->
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <!-- إجمالي لك (ديون عند الناس) -->
+                    <div class="bg-emerald-50/70 rounded-xl p-2.5 border border-emerald-100">
+                        <div class="flex items-center justify-center gap-1 text-emerald-700 text-xs font-bold mb-1">
+                            <i data-lucide="arrow-down-left" class="w-3.5 h-3.5"></i>
+                            <span>إجمالي لك</span>
+                        </div>
+                        <div id="total-for-you" class="text-sm sm:text-base font-extrabold text-emerald-700 truncate" dir="ltr">0</div>
+                    </div>
+
+                    <!-- إجمالي عليك (ديون للناس) -->
+                    <div class="bg-rose-50/70 rounded-xl p-2.5 border border-rose-100">
+                        <div class="flex items-center justify-center gap-1 text-rose-700 text-xs font-bold mb-1">
+                            <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                            <span>إجمالي عليك</span>
+                        </div>
+                        <div id="total-on-you" class="text-sm sm:text-base font-extrabold text-rose-700 truncate" dir="ltr">0</div>
+                    </div>
+
+                    <!-- الرصيد الصافي -->
+                    <div class="bg-slate-900 rounded-xl p-2.5 text-white shadow-sm">
+                        <div class="flex items-center justify-center gap-1 text-slate-300 text-xs font-bold mb-1">
+                            <i data-lucide="scale" class="w-3.5 h-3.5 text-emerald-400"></i>
+                            <span>الصافي</span>
+                        </div>
+                        <div id="net-balance" class="text-sm sm:text-base font-extrabold text-emerald-400 truncate" dir="ltr">0</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- تبويبات التصنيفات (الكل، العملاء، الموردين، عام) -->
+        <!-- تبويبات التصنيفات الديناميكية + زر إدارة التصنيفات البارز -->
+        <nav class="px-4 py-2.5 sticky top-[68px] z-20 bg-slate-50/95 backdrop-blur-sm border-b border-slate-200/60">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="text-[11px] font-bold text-slate-500 flex items-center gap-1">
+                    <i data-lucide="layers" class="w-3.5 h-3.5 text-slate-400"></i>
+                    تصفية حسب التصنيف:
+                </span>
+                <button onclick="openCategoriesModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 text-emerald-400 hover:bg-slate-800 transition tap-effect shadow-sm">
+                    <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+                    <span>إدارة التصنيفات</span>
+                </button>
+            </div>
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1" id="category-tabs">
+                <!-- يتم توليد أزرار التصنيفات ديناميكياً عبر الجافاسكربت -->
+            </div>
+        </nav>
+
+        <!-- قائمة الحسابات / العملاء -->
+        <main class="px-4 flex-1 space-y-2.5 mt-1" id="accounts-list">
+            <!-- يتم توليد البطاقات ديناميكياً عبر الجافاسكربت -->
+        </main>
+
+        <!-- حالة عدم وجود حسابات -->
+        <div id="empty-state" class="hidden flex-col items-center justify-center py-16 px-6 text-center">
+            <div class="w-20 h-20 bg-slate-200/70 rounded-full flex items-center justify-center text-slate-400 mb-4">
+                <i data-lucide="users" class="w-10 h-10"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-700 mb-1">لا توجد حسابات مطابقة</h3>
+            <p class="text-xs text-slate-500 max-w-xs leading-relaxed">اضغط على زر (+) العائم في الأسفل لإضافة عميل جديد أو تسجيل عملية مالية.</p>
+        </div>
+
+        <!-- الزر العائم (+) وقائمة الاختيارات السريعة (FAB Speed Dial) -->
+        <div class="fixed bottom-6 left-6 sm:left-[calc(50%-230px)] z-30 flex flex-col items-end gap-3">
+            <!-- قائمة الخيارات عند الضغط على + -->
+            <div id="fab-menu" class="hidden flex-col items-end gap-2.5 mb-1 animate-fade-in">
+                <button onclick="openCategoriesModal(); toggleFabMenu();" class="flex items-center gap-2.5 bg-slate-900 text-white pl-4 pr-3 py-2.5 rounded-full shadow-lg border border-slate-700 hover:bg-slate-800 transition tap-effect">
+                    <span class="text-xs font-bold">إدارة التصنيفات</span>
+                    <div class="w-7 h-7 rounded-full bg-purple-500 flex items-center justify-center">
+                        <i data-lucide="settings-2" class="w-4 h-4 text-white"></i>
+                    </div>
+                </button>
+                <button onclick="openNewTransactionModal(); toggleFabMenu();" class="flex items-center gap-2.5 bg-slate-900 text-white pl-4 pr-3 py-2.5 rounded-full shadow-lg border border-slate-700 hover:bg-slate-800 transition tap-effect">
+                    <span class="text-xs font-bold">إضافة عملية مالية</span>
+                    <div class="w-7 h-7 rounded-full bg-emerald-500 flex items-center justify-center">
+                        <i data-lucide="arrow-left-right" class="w-4 h-4 text-white"></i>
+                    </div>
+                </button>
+                <button onclick="openNewAccountModal(); toggleFabMenu();" class="flex items-center gap-2.5 bg-slate-900 text-white pl-4 pr-3 py-2.5 rounded-full shadow-lg border border-slate-700 hover:bg-slate-800 transition tap-effect">
+                    <span class="text-xs font-bold">إضافة حساب / عميل جديد</span>
+                    <div class="w-7 h-7 rounded-full bg-sky-500 flex items-center justify-center">
+                        <i data-lucide="user-plus" class="w-4 h-4 text-white"></i>
+                    </div>
+                </button>
+            </div>
+
+            <!-- زر + الرئيسي -->
+            <button id="fab-main-btn" onclick="toggleFabMenu()" class="w-14 h-14 rounded-full bg-gradient-to-tr from-emerald-600 to-emerald-500 text-white shadow-xl shadow-emerald-600/30 flex items-center justify-center hover:from-emerald-500 hover:to-emerald-400 transition-transform duration-200 tap-effect">
+                <i data-lucide="plus" id="fab-icon" class="w-7 h-7 transition-transform duration-200"></i>
+            </button>
+        </div>
+
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- النوافذ المنبثقة (Modals) -->
+    <!-- ===================================================================== -->
+
+    <!-- 1. نافذة إضافة حساب / عميل جديد -->
+    <div id="modal-new-account" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl animate-slide-up">
+            <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+                <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="user-plus" class="w-5 h-5 text-emerald-600"></i>
+                    إضافة حساب جديد
+                </h2>
+                <button onclick="closeModal('modal-new-account')" class="p-1.5 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <form onsubmit="saveNewAccount(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">اسم العميل / الحساب <span class="text-rose-500">*</span></label>
+                    <input type="text" id="acc-name" required placeholder="مثال: محمد أحمد الصنعاني" 
+                           class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500 focus:bg-white">
+                </div>
+                
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">رقم الهاتف (للواتساب والاتصال)</label>
+                    <input type="tel" id="acc-phone" placeholder="مثال: 777123456" dir="ltr"
+                           class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-right focus:outline-none focus:border-emerald-500 focus:bg-white">
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-bold text-slate-700">التصنيف</label>
+                        <button type="button" onclick="openCategoriesModal(true)" class="text-xs font-extrabold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg flex items-center gap-1 transition">
+                            <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+                            <span>إدارة التصنيفات</span>
+                        </button>
+                    </div>
+                    <div id="acc-category-options" class="grid grid-cols-3 gap-2 max-h-36 overflow-y-auto p-0.5">
+                        <!-- يتم توليد خيارات التصنيفات ديناميكياً -->
+                    </div>
+                </div>
+
+                <div class="pt-2 flex gap-2">
+                    <button type="submit" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl text-sm shadow-md shadow-emerald-600/20 transition tap-effect">
+                        حفظ الحساب
+                    </button>
+                    <button type="button" onclick="closeModal('modal-new-account')" class="px-5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm transition">
+                        إلغاء
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. نافذة إضافة عملية مالية جديدة -->
+    <div id="modal-new-transaction" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+                <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="file-plus-2" class="w-5 h-5 text-emerald-600"></i>
+                    تسجيل عملية مالية
+                </h2>
+                <button onclick="closeModal('modal-new-transaction')" class="p-1.5 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form onsubmit="saveNewTransaction(event)" class="space-y-4">
+                <!-- اختيار الحساب -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">الحساب / العميل <span class="text-rose-500">*</span></label>
+                    <select id="tx-account-id" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:outline-none focus:border-emerald-500">
+                        <!-- يتم التعبئة تلقائياً -->
+                    </select>
+                </div>
+
+                <!-- نوع العملية: لك (دائن) أم عليك (مدين) -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">نوع العملية <span class="text-rose-500">*</span></label>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="tx-type" value="for_you" checked class="peer hidden">
+                            <div class="flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-slate-200 text-xs font-extrabold text-slate-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-700 peer-checked:border-emerald-500 transition">
+                                <i data-lucide="arrow-down-left" class="w-4 h-4"></i>
+                                <span>لك (دائن / له)</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="tx-type" value="on_you" class="peer hidden">
+                            <div class="flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-slate-200 text-xs font-extrabold text-slate-600 peer-checked:bg-rose-50 peer-checked:text-rose-700 peer-checked:border-rose-500 transition">
+                                <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                                <span>عليك (مدين / منه)</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- المبلغ والعملة -->
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div class="col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5">المبلغ <span class="text-rose-500">*</span></label>
+                        <input type="number" step="any" min="0.01" id="tx-amount" required placeholder="0.00" dir="ltr"
+                               class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base font-extrabold text-slate-900 text-right focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5">العملة</label>
+                        <select id="tx-currency" class="w-full px-2.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:outline-none focus:border-emerald-500">
+                            <option value="YER">ريال يمني</option>
+                            <option value="SAR">ريال سعودي</option>
+                            <option value="USD">دولار أمريكي</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- البيان / التفاصيل -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">البيان / التفاصيل <span class="text-rose-500">*</span></label>
+                    <input type="text" id="tx-note" required placeholder="مثال: قيمة بضاعة، دفعة نقدية، سلفة..." 
+                           class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500">
+                </div>
+
+                <!-- التاريخ -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">التاريخ</label>
+                    <input type="date" id="tx-date" required 
+                           class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-emerald-500">
+                </div>
+
+                <div class="pt-2 flex gap-2">
+                    <button type="submit" class="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-bold py-3 rounded-xl text-sm shadow-md transition tap-effect">
+                        حفظ العملية
+                    </button>
+                    <button type="button" onclick="closeModal('modal-new-transaction')" class="px-5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-sm transition">
+                        إلغاء
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. صفحة / نافذة كشف حساب العميل التفصيلي -->
+    <div id="modal-account-details" class="fixed inset-0 bg-slate-100 z-40 hidden flex-col max-w-lg mx-auto shadow-2xl animate-slide-up">
+        <!-- شريط علوي لكشف الحساب -->
+        <div class="bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between shadow-md">
+            <div class="flex items-center gap-3">
+                <button onclick="closeAccountDetails()" class="p-2 rounded-full bg-white/10 hover:bg-white/20 transition tap-effect">
+                    <i data-lucide="arrow-right" class="w-5 h-5"></i>
+                </button>
+                <div>
+                    <h2 id="detail-acc-name" class="text-base font-extrabold leading-tight">اسم العميل</h2>
+                    <div class="flex items-center gap-2 text-xs text-slate-300 mt-0.5">
+                        <span id="detail-acc-cat" class="bg-white/10 px-2 py-0.5 rounded text-[10px]">عميل</span>
+                        <span id="detail-acc-phone" dir="ltr">777000000</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+                <!-- زر مشاركة كشف الحساب عبر واتساب -->
+                <button onclick="shareStatementWhatsApp()" class="p-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow transition tap-effect" title="مشاركة كشف الحساب عبر واتساب">
+                    <i data-lucide="share-2" class="w-4 h-4"></i>
+                </button>
+                <!-- زر حذف العميل -->
+                <button onclick="promptDeleteAccount()" class="p-2.5 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 transition tap-effect" title="حذف الحساب">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- ملخص أرصدة العميل بجميع العملات -->
+        <div class="bg-white p-4 border-b border-slate-200 shadow-xs">
+            <div class="text-xs font-bold text-slate-500 mb-2">صافي الرصيد حسب العملة:</div>
+            <div id="detail-balances-grid" class="grid grid-cols-3 gap-2">
+                <!-- يتم تعبئتها ديناميكياً -->
+            </div>
+        </div>
+
+        <!-- فلتر العملة داخل كشف الحساب -->
+        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-600">سجل العمليات (<span id="detail-tx-count">0</span>)</span>
+            <select id="detail-currency-filter" onchange="renderAccountTransactions()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-700 focus:outline-none">
+                <option value="ALL">جميع العملات</option>
+                <option value="YER">ريال يمني (ر.ي)</option>
+                <option value="SAR">ريال سعودي (ر.س)</option>
+                <option value="USD">دولار أمريكي ($)</option>
+            </select>
+        </div>
+
+        <!-- قائمة العمليات التفصيلية -->
+        <div id="detail-transactions-list" class="flex-1 overflow-y-auto p-4 space-y-2.5 pb-24">
+            <!-- يتم توليد البطاقات ديناميكياً -->
+        </div>
+
+        <!-- شريط سفلي لإضافة عملية مباشرة لهذا العميل -->
+        <div class="p-3 bg-white border-t border-slate-200 flex gap-2.5 sticky bottom-0">
+            <button onclick="openNewTransactionForCurrent('for_you')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition tap-effect">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                <span>إضافة مبلغ لك (دائن)</span>
+            </button>
+            <button onclick="openNewTransactionForCurrent('on_you')" class="flex-1 bg-rose-600 hover:bg-rose-700 text-white py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition tap-effect">
+                <i data-lucide="minus-circle" class="w-4 h-4"></i>
+                <span>إضافة مبلغ عليك (مدين)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 4. نافذة النسخ الاحتياطي وتصدير/استيراد البيانات -->
+    <div id="modal-backup" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl animate-slide-up">
+            <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
+                <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="database-backup" class="w-5 h-5 text-emerald-600"></i>
+                    النسخ الاحتياطي والبيانات
+                </h2>
+                <button onclick="closeModal('modal-backup')" class="p-1.5 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <p class="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    يتم حفظ بياناتك تلقائياً في متصفحك. يمكنك تصدير نسخة احتياطية كملف JSON لحفظها في هاتفك أو مشاركتها، أو استعادتها في أي وقت.
+                </p>
+
+                <!-- تصدير ملف JSON -->
+                <button onclick="exportBackupJSON()" class="w-full flex items-center justify-between p-3.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl text-emerald-900 transition tap-effect">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-emerald-600 text-white flex items-center justify-center">
+                            <i data-lucide="download" class="w-5 h-5"></i>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-sm font-extrabold">تصدير نسخة احتياطية (JSON)</div>
+                            <div class="text-[11px] text-emerald-700">تنزيل ملف بجميع الحسابات والعمليات</div>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-left" class="w-5 h-5 text-emerald-600"></i>
+                </button>
+
+                <!-- تصدير تقرير نصي شامل -->
+                <button onclick="exportTextReport()" class="w-full flex items-center justify-between p-3.5 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl text-sky-900 transition tap-effect">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-sky-600 text-white flex items-center justify-center">
+                            <i data-lucide="file-text" class="w-5 h-5"></i>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-sm font-extrabold">تصدير تقرير نصي شامل</div>
+                            <div class="text-[11px] text-sky-700">ملخص بالأرصدة جاهز للطباعة أو المشاركة</div>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-left" class="w-5 h-5 text-sky-600"></i>
+                </button>
+
+                <!-- استيراد نسخة احتياطية -->
+                <label class="w-full flex items-center justify-between p-3.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-800 cursor-pointer transition tap-effect">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-slate-800 text-white flex items-center justify-center">
+                            <i data-lucide="upload" class="w-5 h-5"></i>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-sm font-extrabold">استعادة نسخة احتياطية</div>
+                            <div class="text-[11px] text-slate-500">رفع ملف JSON تم تصديره مسبقاً</div>
+                        </div>
+                    </div>
+                    <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden">
+                    <i data-lucide="chevron-left" class="w-5 h-5 text-slate-500"></i>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. نافذة إدارة وإضافة التصنيفات المخصصة -->
+    <div id="modal-categories" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[55] hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl animate-slide-up max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 shrink-0">
+                <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="folders" class="w-5 h-5 text-emerald-600"></i>
+                    إدارة التصنيفات
+                </h2>
+                <button onclick="closeCategoriesModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+            <!-- نموذج إضافة / تعديل تصنيف مخصص -->
+            <form onsubmit="saveNewCategory(event)" class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 mb-4 space-y-3 shrink-0">
+                <div class="flex items-center justify-between">
+                    <div id="cat-form-title" class="text-xs font-extrabold text-slate-700">إضافة تصنيف مخصص جديد:</div>
+                    <button type="button" id="cancel-edit-cat-btn" onclick="resetCategoryForm()" class="hidden text-[11px] font-bold text-rose-600 hover:underline">إلغاء التعديل</button>
+                </div>
+                <div class="flex gap-2">
+                    <input type="text" id="new-cat-name" required placeholder="اسم التصنيف (مثال: موظفين، شركاء، مقاولين...)" 
+                           class="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:border-emerald-500">
+                    <button type="submit" id="cat-submit-btn" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-xs transition tap-effect shrink-0">
+                        إضافة
+                    </button>
+                </div>
+
+                <!-- اختيار اللون والأيقونة -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div class="flex items-center gap-1.5" id="cat-color-picker">
+                        <span class="text-[11px] font-bold text-slate-500 ml-1">اللون:</span>
+                        <!-- يتم تعبئة الألوان ديناميكياً -->
+                    </div>
+                    <div class="flex items-center gap-1" id="cat-icon-picker">
+                        <span class="text-[11px] font-bold text-slate-500 ml-1">الأيقونة:</span>
+                        <!-- يتم تعبئة الأيقونات ديناميكياً -->
+                    </div>
+                </div>
+            </form>
+
+            <!-- قائمة التصنيفات الحالية -->
+            <div class="text-xs font-bold text-slate-500 mb-2 shrink-0">التصنيفات الحالية (<span id="total-categories-count">0</span>):</div>
+            <div id="categories-manage-list" class="flex-1 overflow-y-auto space-y-2 pr-0.5">
+                <!-- يتم توليد القائمة ديناميكياً -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. نافذة تأكيد مخصصة (بديل أنيق لـ confirm) -->
+    <div id="modal-confirm" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-4">
+        <div class="bg-white w-full max-w-xs rounded-2xl p-5 shadow-2xl text-center animate-fade-in">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+            </div>
+            <h3 id="confirm-title" class="text-base font-extrabold text-slate-900 mb-1">تأكيد الحذف</h3>
+            <p id="confirm-message" class="text-xs text-slate-500 mb-5 leading-relaxed">هل أنت متأكد من إتمام هذا الإجراء؟ لا يمكن التراجع عنه.</p>
+            <div class="flex gap-2">
+                <button id="confirm-yes-btn" class="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs transition">
+                    نعم، احذف
+                </button>
+                <button onclick="closeModal('modal-confirm')" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition">
+                    إلغاء
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- إشعار منبثق (Toast Notification) -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[70] hidden items-center gap-2 bg-slate-900 text-white px-4 py-2.5 rounded-full shadow-xl text-xs font-bold border border-slate-700 animate-fade-in">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toast-msg">تم الحفظ بنجاح</span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- المنطق البرمجي للتطبيق (JavaScript) -->
+    <!-- ===================================================================== -->
+    <script>
+        // مفتاح التخزين المحلي
+        const STORAGE_KEY = 'little_accountant_data_v1';
+
+        // ثوابت العملات والتصنيفات
+        const CURRENCIES = {
+            YER: { symbol: 'ر.ي', name: 'ريال يمني' },
+            SAR: { symbol: 'ر.س', name: 'ريال سعودي' },
+            USD: { symbol: '$', name: 'دولار أمريكي' }
+        };
+
+        // التصنيفات الأساسية الافتراضية (لا يمكن حذفها)
+        const DEFAULT_CATEGORIES = [
+            { id: 'customers', name: 'العملاء', color: 'sky', icon: 'users', isSystem: true },
+            { id: 'suppliers', name: 'الموردين', color: 'amber', icon: 'truck', isSystem: true },
+            { id: 'general', name: 'عام', color: 'slate', icon: 'folder', isSystem: true }
+        ];
+
+        // خيارات الألوان والأيقونات للتصنيفات المخصصة
+        const CAT_COLORS = {
+            sky: { label: 'أزرق', badge: 'bg-sky-100 text-sky-700 border-sky-200', dot: 'bg-sky-500' },
+            emerald: { label: 'زمردي', badge: 'bg-emerald-100 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
+            amber: { label: 'ذهبي', badge: 'bg-amber-100 text-amber-700 border-amber-200', dot: 'bg-amber-500' },
+            purple: { label: 'بنفسجي', badge: 'bg-purple-100 text-purple-700 border-purple-200', dot: 'bg-purple-500' },
+            rose: { label: 'وردي', badge: 'bg-rose-100 text-rose-700 border-rose-200', dot: 'bg-rose-500' },
+            indigo: { label: 'نيلي', badge: 'bg-indigo-100 text-indigo-700 border-indigo-200', dot: 'bg-indigo-500' },
+            slate: { label: 'رمادي', badge: 'bg-slate-200 text-slate-700 border-slate-300', dot: 'bg-slate-500' }
+        };
+
+        const CAT_ICONS = ['tag', 'briefcase', 'user-check', 'building-2', 'handshake', 'coins', 'star'];
+
+        // حالة التطبيق
+        let appState = {
+            categories: [],
+            accounts: [],
+            transactions: [],
+            currentCategory: 'all',
+            summaryCurrency: 'YER',
+            selectedAccountId: null,
+            returnToNewAccountModal: false,
+            editingCategoryId: null,
+            selectedNewCatColor: 'purple',
+            selectedNewCatIcon: 'tag'
+        };
+        window.appState = appState;
+        function makeId(prefix) {
+            const value = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + '_' + Math.random().toString(16).slice(2));
+            return prefix + '_' + value;
+        }
+
+        // تهيئة التطبيق عند التحميل
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                await LocalDB.init();
+                await loadData();
+                updateUI();
+                lucide.createIcons();
+                SyncEngine.startAutoSync();
+            } catch (err) {
+                console.error(err);
+                alert('تعذر فتح قاعدة البيانات المحلية: ' + (err.message || err));
+            }
+        });
+
+        // تحميل البيانات من قاعدة SQLite المحلية أو تهيئة قاعدة فارغة
+        async function loadData() {
+            try {
+                const parsed = await LocalDB.loadState();
+                if (parsed) {
+                    appState.accounts = parsed.accounts || [];
+                    appState.transactions = parsed.transactions || [];
+                    const savedCats = Array.isArray(parsed.categories) ? parsed.categories : [];
+                    const customCats = savedCats.filter(c => !DEFAULT_CATEGORIES.some(d => d.id === c.id));
+                    appState.categories = [...DEFAULT_CATEGORIES, ...customCats];
+                } else {
+                    // ترحيل بيانات الإصدار HTML السابق من LocalStorage إلى SQLite مرة واحدة.
+                    const legacy = localStorage.getItem('little_accountant_data_v1');
+                    if (legacy) {
+                        const oldData = JSON.parse(legacy);
+                        appState.accounts = Array.isArray(oldData.accounts) ? oldData.accounts : [];
+                        appState.transactions = Array.isArray(oldData.transactions) ? oldData.transactions : [];
+                        const oldCats = Array.isArray(oldData.categories) ? oldData.categories : [];
+                        appState.categories = [...DEFAULT_CATEGORIES, ...oldCats.filter(c => !DEFAULT_CATEGORIES.some(d => d.id === c.id))];
+                        saveData();
+                    } else {
+                        seedInitialData();
+                    }
+                }
+            } catch (e) {
+                console.error('Error loading local SQLite database:', e);
+                throw e;
+            }
+        }
+
+        // حفظ البيانات في قاعدة SQLite المحلية
+        function saveData() {
+            const snapshot = {
+                categories: appState.categories,
+                accounts: appState.accounts,
+                transactions: appState.transactions
+            };
+            LocalDB.saveState(snapshot).catch(e => {
+                console.error('SQLite save failed:', e);
+                showToast('حدث خطأ أثناء حفظ البيانات في قاعدة البيانات المحلية');
+            });
+        }
+
+        // تهيئة أول تشغيل دون إدخال بيانات مالية تجريبية
+        function seedInitialData() {
+            appState.categories = [...DEFAULT_CATEGORIES];
+            appState.accounts = [];
+            appState.transactions = [];
+            saveData();
+        }
+
+        // دالة مساعدة لجلب بيانات التصنيف بالمعرّف
+        function getCategoryById(catId) {
+            return appState.categories.find(c => c.id === catId) || DEFAULT_CATEGORIES[2]; // افتراضي: عام
+        }
+
+        // تحديث جميع عناصر الواجهة
+        function updateUI() {
+            calculateAndRenderSummary();
+            renderCategoryTabs();
+            renderAccounts();
+            if (appState.selectedAccountId) {
+                renderAccountDetailsHeader();
+                renderAccountTransactions();
+            }
+            lucide.createIcons();
+        }
+
+        // تنسيق الأرقام بفواصل الآلاف
+        function formatNumber(num) {
+            return Number(num || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+        }
+
+        // حساب أرصدة عميل معين لكل عملة (الموجب = لك، السالب = عليك)
+        function getAccountBalances(accountId) {
+            const balances = { YER: 0, SAR: 0, USD: 0 };
+            appState.transactions
+                .filter(tx => tx.accountId === accountId)
+                .forEach(tx => {
+                    const val = parseFloat(tx.amount) || 0;
+                    if (tx.type === 'for_you') {
+                        balances[tx.currency] = (balances[tx.currency] || 0) + val;
+                    } else {
+                        balances[tx.currency] = (balances[tx.currency] || 0) - val;
+                    }
+                });
+            return balances;
+        }
+
+        // حساب وعرض الملخص المالي العام حسب العملة المختارة
+        function calculateAndRenderSummary() {
+            const curr = appState.summaryCurrency;
+            let totalForYou = 0;
+            let totalOnYou = 0;
+
+            // نحسب صافي كل حساب على حدة أو مجموع العمليات
+            appState.accounts.forEach(acc => {
+                const bal = getAccountBalances(acc.id)[curr] || 0;
+                if (bal > 0) {
+                    totalForYou += bal;
+                } else if (bal < 0) {
+                    totalOnYou += Math.abs(bal);
+                }
+            });
+
+            const net = totalForYou - totalOnYou;
+            const sym = CURRENCIES[curr].symbol;
+
+            document.getElementById('total-for-you').textContent = `${formatNumber(totalForYou)} ${sym}`;
+            document.getElementById('total-on-you').textContent = `${formatNumber(totalOnYou)} ${sym}`;
+            
+            const netEl = document.getElementById('net-balance');
+            netEl.textContent = `${net >= 0 ? '+' : ''}${formatNumber(net)} ${sym}`;
+            netEl.className = `text-sm sm:text-base font-extrabold truncate ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+        }
+
+        // تغيير عملة الملخص العام
+        function setSummaryCurrency(curr) {
+            appState.summaryCurrency = curr;
+            document.querySelectorAll('.curr-tab').forEach(btn => {
+                if (btn.dataset.curr === curr) {
+                    btn.className = 'curr-tab px-2.5 py-1 rounded-md bg-slate-900 text-white transition';
+                } else {
+                    btn.className = 'curr-tab px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+                }
+            });
+            calculateAndRenderSummary();
+        }
+
+        // بناء أزرار تبويبات التصنيفات ديناميكياً في الشاشة الرئيسية
+        function renderCategoryTabs() {
+            const container = document.getElementById('category-tabs');
+            if (!container) return;
+
+            // التحقق من أن التصنيف المحدد حالياً لا يزال موجوداً
+            if (appState.currentCategory !== 'all' && !appState.categories.some(c => c.id === appState.currentCategory)) {
+                appState.currentCategory = 'all';
+            }
+
+            const allActive = appState.currentCategory === 'all';
+            let html = `
+                <button onclick="setCategory('all')" data-cat="all" 
+                        class="cat-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition tap-effect ${allActive ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">
+                    الكل (${appState.accounts.length})
+                </button>
+            `;
+
+            appState.categories.forEach(cat => {
+                const count = appState.accounts.filter(a => a.category === cat.id).length;
+                const isActive = appState.currentCategory === cat.id;
+                html += `
+                    <button onclick="setCategory('${cat.id}')" data-cat="${cat.id}" 
+                            class="cat-btn flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition tap-effect ${isActive ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">
+                        <i data-lucide="${cat.icon || 'tag'}" class="w-3.5 h-3.5 ${isActive ? 'text-emerald-400' : 'text-slate-400'}"></i>
+                        <span>${escapeHtml(cat.name)} (${count})</span>
+                    </button>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        // تغيير التصنيف النشط
+        function setCategory(cat) {
+            appState.currentCategory = cat;
+            renderCategoryTabs();
+            renderAccounts();
+            lucide.createIcons();
+        }
+
+        // عرض قائمة الحسابات / العملاء
+        function renderAccounts() {
+            const listEl = document.getElementById('accounts-list');
+            const emptyEl = document.getElementById('empty-state');
+            const searchQuery = (document.getElementById('search-input').value || '').trim().toLowerCase();
+
+            const filtered = appState.accounts.filter(acc => {
+                const matchCat = appState.currentCategory === 'all' || acc.category === appState.currentCategory;
+                const matchSearch = !searchQuery || 
+                                    acc.name.toLowerCase().includes(searchQuery) || 
+                                    (acc.phone && acc.phone.includes(searchQuery));
+                return matchCat && matchSearch;
+            });
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = '';
+                emptyEl.classList.remove('hidden');
+                emptyEl.classList.add('flex');
+                return;
+            }
+
+            emptyEl.classList.add('hidden');
+            emptyEl.classList.remove('flex');
+
+            listEl.innerHTML = filtered.map(acc => {
+                const balances = getAccountBalances(acc.id);
+                // تحديد العملات التي لها رصيد غير صفري لعرضها بوضوح
+                const activeCurrencies = Object.keys(balances).filter(c => balances[c] !== 0);
+                
+                let balancesHtml = '';
+                if (activeCurrencies.length === 0) {
+                    balancesHtml = `<span class="text-xs font-bold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-lg">مصفّى (0)</span>`;
+                } else {
+                    balancesHtml = activeCurrencies.map(curr => {
+                        const val = balances[curr];
+                        const isPositive = val > 0; // لك
+                        const colorClass = isPositive ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-rose-700 bg-rose-50 border-rose-200';
+                        const label = isPositive ? 'لك' : 'عليك';
+                        return `
+                            <div class="flex items-center justify-end gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-extrabold ${colorClass}">
+                                <span class="text-[10px] opacity-80">${label}:</span>
+                                <span dir="ltr">${formatNumber(Math.abs(val))} ${CURRENCIES[curr].symbol}</span>
+                            </div>
+                        `;
+                    }).join('');
+                }
+
+                // الحرف الأول للصورة الرمزية
+                const initial = acc.name.charAt(0);
+                const catObj = getCategoryById(acc.category);
+                const colorTheme = CAT_COLORS[catObj.color] || CAT_COLORS.slate;
+
+                return `
+                    <div onclick="openAccountDetails('${acc.id}')" 
+                         class="bg-white p-3.5 rounded-2xl shadow-xs border border-slate-200/80 hover:border-emerald-400 transition cursor-pointer flex items-center justify-between gap-3 tap-effect">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-11 h-11 rounded-2xl bg-slate-900 text-white font-extrabold text-base flex items-center justify-center shrink-0 shadow-xs">
+                                ${initial}
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(acc.name)}</h3>
+                                <div class="flex items-center gap-2 mt-1">
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1 ${colorTheme.badge}">
+                                        <i data-lucide="${catObj.icon || 'tag'}" class="w-2.5 h-2.5"></i>
+                                        ${escapeHtml(catObj.name)}
+                                    </span>
+                                    ${acc.phone ? `<span class="text-[11px] text-slate-500 flex items-center gap-0.5" dir="ltr"><i data-lucide="phone" class="w-3 h-3"></i>${escapeHtml(acc.phone)}</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="flex flex-col items-end gap-1 shrink-0">
+                            ${balancesHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // =====================================================================
+        // إدارة النوافذ وإضافة الحسابات والعمليات
+        // =====================================================================
+
+        function toggleSearch() {
+            const bar = document.getElementById('search-bar');
+            const input = document.getElementById('search-input');
+            bar.classList.toggle('hidden');
+            if (!bar.classList.contains('hidden')) {
+                input.focus();
+            } else {
+                clearSearch();
+            }
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            renderAccounts();
+        }
+
+        function toggleFabMenu() {
+            const menu = document.getElementById('fab-menu');
+            const icon = document.getElementById('fab-icon');
+            const isHidden = menu.classList.contains('hidden');
+            if (isHidden) {
+                menu.classList.remove('hidden');
+                menu.classList.add('flex');
+                icon.style.transform = 'rotate(45deg)';
+            } else {
+                menu.classList.add('hidden');
+                menu.classList.remove('flex');
+                icon.style.transform = 'rotate(0deg)';
+            }
+        }
+
+        function openModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function renderAccountCategoryOptions(selectedCatId = 'customers') {
+            const container = document.getElementById('acc-category-options');
+            if (!container) return;
+            container.innerHTML = appState.categories.map(cat => `
+                <label class="cursor-pointer">
+                    <input type="radio" name="acc-category" value="${cat.id}" ${cat.id === selectedCatId ? 'checked' : ''} class="peer hidden">
+                    <div class="flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 peer-checked:bg-slate-900 peer-checked:text-white peer-checked:border-slate-900 transition truncate">
+                        <i data-lucide="${cat.icon || 'tag'}" class="w-3.5 h-3.5 shrink-0"></i>
+                        <span class="truncate">${escapeHtml(cat.name)}</span>
+                    </div>
+                </label>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function openNewAccountModal(selectedCatId = 'customers') {
+            document.getElementById('acc-name').value = '';
+            document.getElementById('acc-phone').value = '';
+            renderAccountCategoryOptions(selectedCatId);
+            openModal('modal-new-account');
+        }
+
+        function saveNewAccount(e) {
+            e.preventDefault();
+            const name = document.getElementById('acc-name').value.trim();
+            const phone = document.getElementById('acc-phone').value.trim();
+            const checkedRadio = document.querySelector('input[name="acc-category"]:checked');
+            const category = checkedRadio ? checkedRadio.value : 'general';
+
+            if (!name) return;
+
+            const newAcc = {
+                id: makeId('acc'),
+                name,
+                phone,
+                category,
+                createdAt: new Date().toISOString().split('T')[0]
+            };
+
+            appState.accounts.unshift(newAcc);
+            saveData();
+            updateUI();
+            closeModal('modal-new-account');
+            showToast('تم إضافة الحساب بنجاح');
+        }
+
+        function openNewTransactionModal(preselectedAccountId = null, preselectedType = 'for_you') {
+            if (appState.accounts.length === 0) {
+                showToast('يرجى إضافة حساب عميل أولاً');
+                openNewAccountModal();
+                return;
+            }
+
+            const selectEl = document.getElementById('tx-account-id');
+            selectEl.innerHTML = appState.accounts.map(acc => 
+                `<option value="${acc.id}" ${acc.id === preselectedAccountId ? 'selected' : ''}>${escapeHtml(acc.name)}</option>`
+            ).join('');
+
+            // ضبط نوع العملية
+            const typeRadio = document.querySelector(`input[name="tx-type"][value="${preselectedType}"]`);
+            if (typeRadio) typeRadio.checked = true;
+
+            document.getElementById('tx-amount').value = '';
+            document.getElementById('tx-note').value = '';
+            document.getElementById('tx-date').value = new Date().toISOString().split('T')[0];
+
+            openModal('modal-new-transaction');
+        }
+
+        function openNewTransactionForCurrent(type) {
+            if (appState.selectedAccountId) {
+                openNewTransactionModal(appState.selectedAccountId, type);
+            }
+        }
+
+        function saveNewTransaction(e) {
+            e.preventDefault();
+            const accountId = document.getElementById('tx-account-id').value;
+            const type = document.querySelector('input[name="tx-type"]:checked').value;
+            const amount = parseFloat(document.getElementById('tx-amount').value);
+            const currency = document.getElementById('tx-currency').value;
+            const note = document.getElementById('tx-note').value.trim();
+            const date = document.getElementById('tx-date').value;
+
+            if (!accountId || isNaN(amount) || amount <= 0) return;
+
+            const newTx = {
+                id: makeId('tx'),
+                accountId,
+                type,
+                amount,
+                currency,
+                note,
+                date
+            };
+
+            appState.transactions.unshift(newTx);
+            saveData();
+            updateUI();
+            closeModal('modal-new-transaction');
+            showToast('تم تسجيل العملية بنجاح');
+        }
+
+        // =====================================================================
+        // كشف حساب العميل التفصيلي ومشاركة واتساب
+        // =====================================================================
+
+        function openAccountDetails(accountId) {
+            appState.selectedAccountId = accountId;
+            document.getElementById('detail-currency-filter').value = 'ALL';
+            renderAccountDetailsHeader();
+            renderAccountTransactions();
+            openModal('modal-account-details');
+        }
+
+        function closeAccountDetails() {
+            appState.selectedAccountId = null;
+            closeModal('modal-account-details');
+        }
+
+        function renderAccountDetailsHeader() {
+            const acc = appState.accounts.find(a => a.id === appState.selectedAccountId);
+            if (!acc) return;
+
+            const catObj = getCategoryById(acc.category);
+            document.getElementById('detail-acc-name').textContent = acc.name;
+            document.getElementById('detail-acc-cat').textContent = catObj.name;
+            document.getElementById('detail-acc-phone').textContent = acc.phone || 'بدون رقم';
+
+            const balances = getAccountBalances(acc.id);
+            const gridEl = document.getElementById('detail-balances-grid');
+
+            gridEl.innerHTML = Object.keys(CURRENCIES).map(curr => {
+                const val = balances[curr] || 0;
+                const isPos = val > 0;
+                const isNeg = val < 0;
+                const statusText = isPos ? 'لك' : (isNeg ? 'عليك' : 'متزن');
+                const cardStyle = isPos ? 'bg-emerald-50 border-emerald-200 text-emerald-800' :
+                                  isNeg ? 'bg-rose-50 border-rose-200 text-rose-800' :
+                                          'bg-slate-50 border-slate-200 text-slate-500';
+
+                return `
+                    <div class="p-2 rounded-xl border text-center ${cardStyle}">
+                        <div class="text-[10px] font-bold opacity-80">${CURRENCIES[curr].name} (${statusText})</div>
+                        <div class="text-xs sm:text-sm font-extrabold mt-0.5" dir="ltr">${formatNumber(Math.abs(val))} ${CURRENCIES[curr].symbol}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderAccountTransactions() {
+            const listEl = document.getElementById('detail-transactions-list');
+            const filterCurr = document.getElementById('detail-currency-filter').value;
+
+            let txs = appState.transactions.filter(t => t.accountId === appState.selectedAccountId);
+            if (filterCurr !== 'ALL') {
+                txs = txs.filter(t => t.currency === filterCurr);
+            }
+
+            // ترتيب من الأحدث للأقدم
+            txs.sort((a, b) => new Date(b.date) - new Date(a.date));
+            document.getElementById('detail-tx-count').textContent = txs.length;
+
+            if (txs.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-12 text-slate-400">
+                        <i data-lucide="receipt" class="w-10 h-10 mx-auto mb-2 opacity-50"></i>
+                        <p class="text-xs font-bold">لا توجد عمليات مسجلة لهذا الحساب</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            listEl.innerHTML = txs.map(tx => {
+                const isForYou = tx.type === 'for_you';
+                const badgeBg = isForYou ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700';
+                const amountColor = isForYou ? 'text-emerald-600' : 'text-rose-600';
+                const iconName = isForYou ? 'arrow-down-left' : 'arrow-up-right';
+                const typeLabel = isForYou ? 'لك (دائن)' : 'عليك (مدين)';
+
+                return `
+                    <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between gap-3">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-xl ${badgeBg} flex items-center justify-center shrink-0 mt-0.5">
+                                <i data-lucide="${iconName}" class="w-4 h-4"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-xs sm:text-sm font-bold text-slate-800 break-words">${escapeHtml(tx.note)}</p>
+                                <div class="flex items-center gap-2 mt-1 text-[11px] text-slate-400">
+                                    <span>${tx.date}</span>
+                                    <span>•</span>
+                                    <span class="font-bold ${isForYou ? 'text-emerald-600' : 'text-rose-600'}">${typeLabel}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col items-end gap-1.5 shrink-0">
+                            <span class="text-sm font-extrabold ${amountColor}" dir="ltr">
+                                ${formatNumber(tx.amount)} ${CURRENCIES[tx.currency].symbol}
+                            </span>
+                            <button onclick="promptDeleteTransaction('${tx.id}')" class="text-slate-300 hover:text-rose-500 transition p-1" title="حذف العملية">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // مشاركة كشف الحساب نصياً عبر واتساب
+        function shareStatementWhatsApp() {
+            const acc = appState.accounts.find(a => a.id === appState.selectedAccountId);
+            if (!acc) return;
+
+            const balances = getAccountBalances(acc.id);
+            const txs = appState.transactions
+                .filter(t => t.accountId === acc.id)
+                .sort((a, b) => new Date(b.date) - new Date(a.date))
+                .slice(0, 15); // آخر 15 عملية لتجنب طول الرابط الزائد
+
+            let text = `*كشف حساب - تطبيق المحاسب الصغير*\n`;
+            text += `👤 *الاسم:* ${acc.name}\n`;
+            text += `📅 *التاريخ:* ${new Date().toLocaleDateString('ar-EG')}\n`;
+            text += `--------------------------------\n`;
+            text += `📊 *ملخص الأرصدة الحالية:*\n`;
+
+            let hasAnyBalance = false;
+            Object.keys(CURRENCIES).forEach(curr => {
+                const val = balances[curr];
+                if (val !== 0) {
+                    hasAnyBalance = true;
+                    const status = val > 0 ? 'عليكم (لنا)' : 'لكم (علينا)';
+                    text += `• ${CURRENCIES[curr].name}: *${formatNumber(Math.abs(val))} ${CURRENCIES[curr].symbol}* (${status})\n`;
+                }
+            });
+            if (!hasAnyBalance) {
+                text += `• الرصيد مصفّى (0)\n`;
+            }
+
+            if (txs.length > 0) {
+                text += `--------------------------------\n`;
+                text += `📝 *آخر العمليات:*\n`;
+                txs.forEach(tx => {
+                    const sign = tx.type === 'for_you' ? '(+)' : '(-)';
+                    text += `${tx.date} | ${sign} ${formatNumber(tx.amount)} ${CURRENCIES[tx.currency].symbol} - ${tx.note}\n`;
+                });
+            }
+
+            text += `--------------------------------\n`;
+            text += `_تم الإنشاء بواسطة تطبيق المحاسب الصغير_`;
+
+            const encodedText = encodeURIComponent(text);
+            // تنظيف رقم الهاتف إن وجد
+            let phone = (acc.phone || '').replace(/[^0-9]/g, '');
+            // إضافة مفتاح اليمن 967 تلقائياً إذا بدأ الرقم بـ 7 وكان 9 أرقام
+            if (phone.length === 9 && phone.startsWith('7')) {
+                phone = '967' + phone;
+            }
+
+            const waUrl = phone ? `https://wa.me/${phone}?text=${encodedText}` : `https://wa.me/?text=${encodedText}`;
+            window.open(waUrl, '_blank');
+        }
+
+        // =====================================================================
+        // الحذف والنسخ الاحتياطي
+        // =====================================================================
+
+        function showConfirm(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            const yesBtn = document.getElementById('confirm-yes-btn');
+            yesBtn.onclick = () => {
+                onConfirm();
+                closeModal('modal-confirm');
+            };
+            openModal('modal-confirm');
+        }
+
+        function promptDeleteTransaction(txId) {
+            showConfirm('حذف العملية', 'هل أنت متأكد من حذف هذه العملية المالية؟ سيتم تعديل رصيد العميل تلقائياً.', () => {
+                appState.transactions = appState.transactions.filter(t => t.id !== txId);
+                saveData();
+                updateUI();
+                showToast('تم حذف العملية');
+            });
+        }
+
+        function promptDeleteAccount() {
+            const acc = appState.accounts.find(a => a.id === appState.selectedAccountId);
+            if (!acc) return;
+            showConfirm('حذف الحساب بالكامل', `هل تريد حذف حساب "${acc.name}" وجميع عملياته المالية نهائياً؟`, () => {
+                appState.transactions = appState.transactions.filter(t => t.accountId !== acc.id);
+                appState.accounts = appState.accounts.filter(a => a.id !== acc.id);
+                saveData();
+                closeAccountDetails();
+                updateUI();
+                showToast('تم حذف الحساب بنجاح');
+            });
+        }
+
+        function openBackupModal() {
+            openModal('modal-backup');
+        }
+
+        // =====================================================================
+        // إدارة وإضافة التصنيفات المخصصة
+        // =====================================================================
+
+        function openCategoriesModal(fromNewAccount = false) {
+            appState.returnToNewAccountModal = fromNewAccount;
+            resetCategoryForm();
+            renderCategoriesManageList();
+            openModal('modal-categories');
+        }
+
+        function resetCategoryForm() {
+            appState.editingCategoryId = null;
+            document.getElementById('new-cat-name').value = '';
+            document.getElementById('cat-form-title').textContent = 'إضافة تصنيف مخصص جديد:';
+            document.getElementById('cat-submit-btn').textContent = 'إضافة';
+            document.getElementById('cancel-edit-cat-btn').classList.add('hidden');
+            appState.selectedNewCatColor = 'purple';
+            appState.selectedNewCatIcon = 'tag';
+            renderCategoryPickers();
+        }
+
+        function startEditCategory(catId) {
+            const cat = appState.categories.find(c => c.id === catId);
+            if (!cat || cat.isSystem) return;
+            appState.editingCategoryId = cat.id;
+            document.getElementById('new-cat-name').value = cat.name;
+            document.getElementById('cat-form-title').textContent = `تعديل تصنيف "${cat.name}":`;
+            document.getElementById('cat-submit-btn').textContent = 'حفظ التعديل';
+            document.getElementById('cancel-edit-cat-btn').classList.remove('hidden');
+            appState.selectedNewCatColor = cat.color || 'purple';
+            appState.selectedNewCatIcon = cat.icon || 'tag';
+            renderCategoryPickers();
+            document.getElementById('new-cat-name').focus();
+        }
+
+        function closeCategoriesModal(newlyCreatedCatId = null) {
+            resetCategoryForm();
+            closeModal('modal-categories');
+            if (appState.returnToNewAccountModal) {
+                appState.returnToNewAccountModal = false;
+                const currentSelected = newlyCreatedCatId || (document.querySelector('input[name="acc-category"]:checked')?.value || 'customers');
+                renderAccountCategoryOptions(currentSelected);
+            }
+        }
+
+        function renderCategoryPickers() {
+            const colorContainer = document.getElementById('cat-color-picker');
+            const iconContainer = document.getElementById('cat-icon-picker');
+
+            colorContainer.innerHTML = `<span class="text-[11px] font-bold text-slate-500 ml-1">اللون:</span>` + 
+                Object.keys(CAT_COLORS).map(colorKey => {
+                    const isSelected = appState.selectedNewCatColor === colorKey;
+                    return `
+                        <button type="button" onclick="selectNewCatColor('${colorKey}')" 
+                                class="w-5 h-5 rounded-full ${CAT_COLORS[colorKey].dot} transition ${isSelected ? 'ring-2 ring-offset-2 ring-slate-900 scale-110' : 'opacity-75 hover:opacity-100'}"
+                                title="${CAT_COLORS[colorKey].label}"></button>
+                    `;
+                }).join('');
+
+            iconContainer.innerHTML = `<span class="text-[11px] font-bold text-slate-500 ml-1">الأيقونة:</span>` + 
+                CAT_ICONS.map(iconName => {
+                    const isSelected = appState.selectedNewCatIcon === iconName;
+                    return `
+                        <button type="button" onclick="selectNewCatIcon('${iconName}')" 
+                                class="p-1.5 rounded-lg border transition ${isSelected ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                            <i data-lucide="${iconName}" class="w-3.5 h-3.5"></i>
+                        </button>
+                    `;
+                }).join('');
+
+            lucide.createIcons();
+        }
+
+        function selectNewCatColor(colorKey) {
+            appState.selectedNewCatColor = colorKey;
+            renderCategoryPickers();
+        }
+
+        function selectNewCatIcon(iconName) {
+            appState.selectedNewCatIcon = iconName;
+            renderCategoryPickers();
+        }
+
+        function saveNewCategory(e) {
+            e.preventDefault();
+            const nameInput = document.getElementById('new-cat-name');
+            const name = nameInput.value.trim();
+            if (!name) return;
+
+            // منع تكرار اسم التصنيف (باستثناء التصنيف الجاري تعديله)
+            if (appState.categories.some(c => c.name.trim() === name && c.id !== appState.editingCategoryId)) {
+                showToast('يوجد تصنيف بنفس هذا الاسم مسبقاً');
+                return;
+            }
+
+            if (appState.editingCategoryId) {
+                const cat = appState.categories.find(c => c.id === appState.editingCategoryId);
+                if (cat && !cat.isSystem) {
+                    cat.name = name;
+                    cat.color = appState.selectedNewCatColor;
+                    cat.icon = appState.selectedNewCatIcon;
+                    saveData();
+                    updateUI();
+                    resetCategoryForm();
+                    renderCategoriesManageList();
+                    showToast(`تم تعديل تصنيف "${name}" بنجاح`);
+                }
+                return;
+            }
+
+            const newCat = {
+                id: makeId('cat'),
+                name: name,
+                color: appState.selectedNewCatColor,
+                icon: appState.selectedNewCatIcon,
+                isSystem: false
+            };
+
+            appState.categories.push(newCat);
+            saveData();
+            updateUI();
+            resetCategoryForm();
+            renderCategoriesManageList();
+            showToast(`تم إضافة تصنيف "${name}" بنجاح`);
+
+            // إذا فُتحت النافذة من نموذج إضافة حساب، نعيد المستخدم مباشرة مع تحديد التصنيف الجديد
+            if (appState.returnToNewAccountModal) {
+                closeCategoriesModal(newCat.id);
+            }
+        }
+
+        function renderCategoriesManageList() {
+            const listEl = document.getElementById('categories-manage-list');
+            document.getElementById('total-categories-count').textContent = appState.categories.length;
+
+            listEl.innerHTML = appState.categories.map(cat => {
+                const count = appState.accounts.filter(a => a.category === cat.id).length;
+                const colorTheme = CAT_COLORS[cat.color] || CAT_COLORS.slate;
+
+                return `
+                    <div class="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200/80">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl flex items-center justify-center border ${colorTheme.badge}">
+                                <i data-lucide="${cat.icon || 'tag'}" class="w-4 h-4"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                                    <span>${escapeHtml(cat.name)}</span>
+                                    ${cat.isSystem ? '<span class="text-[9px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded font-bold">أساسي</span>' : ''}
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">عدد الحسابات: ${count}</div>
+                            </div>
+                        </div>
+
+                        ${cat.isSystem ? `
+                            <span class="text-[10px] text-slate-400 font-bold px-2">ثابت</span>
+                        ` : `
+                            <div class="flex items-center gap-1">
+                                <button type="button" onclick="startEditCategory('${cat.id}')" class="p-2 rounded-lg text-sky-600 hover:bg-sky-50 transition" title="تعديل التصنيف">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button type="button" onclick="promptDeleteCategory('${cat.id}')" class="p-2 rounded-lg text-rose-500 hover:bg-rose-50 transition" title="حذف التصنيف">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        `}
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function promptDeleteCategory(catId) {
+            const cat = appState.categories.find(c => c.id === catId);
+            if (!cat || cat.isSystem) return;
+
+            const affectedCount = appState.accounts.filter(a => a.category === catId).length;
+            const msg = affectedCount > 0 
+                ? `يوجد (${affectedCount}) حساب ضمن تصنيف "${cat.name}". عند الحذف سيتم نقل هذه الحسابات تلقائياً إلى تصنيف "عام". هل تريد المتابعة؟`
+                : `هل أنت متأكد من حذف تصنيف "${cat.name}"؟`;
+
+            showConfirm('حذف التصنيف', msg, () => {
+                // نقل الحسابات التابعة إلى تصنيف "عام" حفاظاً على البيانات
+                appState.accounts.forEach(acc => {
+                    if (acc.category === catId) {
+                        acc.category = 'general';
+                    }
+                });
+                appState.categories = appState.categories.filter(c => c.id !== catId);
+                if (appState.currentCategory === catId) {
+                    appState.currentCategory = 'all';
+                }
+                saveData();
+                updateUI();
+                renderCategoriesManageList();
+                renderAccountCategoryOptions('customers');
+                showToast('تم حذف التصنيف ونقل حساباته إلى "عام"');
+            });
+        }
+
+        // تصدير البيانات كملف JSON (شاملاً التصنيفات المخصصة)
+        function exportBackupJSON() {
+            const dataStr = JSON.stringify({
+                app: 'المحاسب الصغير',
+                exportedAt: new Date().toISOString(),
+                categories: appState.categories,
+                accounts: appState.accounts,
+                transactions: appState.transactions
+            }, null, 2);
+
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `نسخة_المحاسب_الصغير_${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('تم تنزيل النسخة الاحتياطية');
+        }
+
+        // تصدير تقرير نصي شامل
+        function exportTextReport() {
+            let report = `=== تقرير الحسابات الشامل - المحاسب الصغير ===\n`;
+            report += `تاريخ التقرير: ${new Date().toLocaleDateString('ar-EG')}\n\n`;
+
+            appState.accounts.forEach((acc, idx) => {
+                const bal = getAccountBalances(acc.id);
+                const catObj = getCategoryById(acc.category);
+                report += `${idx + 1}. ${acc.name} (${catObj.name})\n`;
+                Object.keys(CURRENCIES).forEach(c => {
+                    if (bal[c] !== 0) {
+                        const type = bal[c] > 0 ? 'لك' : 'عليك';
+                        report += `   - ${CURRENCIES[c].name}: ${formatNumber(Math.abs(bal[c]))} ${CURRENCIES[c].symbol} (${type})\n`;
+                    }
+                });
+                report += `\n`;
+            });
+
+            const blob = new Blob([report], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `تقرير_الحسابات_${new Date().toISOString().split('T')[0]}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('تم تصدير التقرير النصي');
+        }
+
+        // استيراد نسخة احتياطية JSON (شاملاً التصنيفات المخصصة)
+        function importBackupJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data.accounts) && Array.isArray(data.transactions)) {
+                        const importedCats = Array.isArray(data.categories) ? data.categories : [];
+                        const customCats = importedCats.filter(c => !DEFAULT_CATEGORIES.some(d => d.id === c.id));
+                        appState.categories = [...DEFAULT_CATEGORIES, ...customCats];
+                        appState.accounts = data.accounts;
+                        appState.transactions = data.transactions;
+                        saveData();
+                        updateUI();
+                        closeModal('modal-backup');
+                        showToast('تمت استعادة البيانات والتصنيفات بنجاح!');
+                    } else {
+                        showToast('صيغة الملف غير صالحة');
+                    }
+                } catch (err) {
+                    showToast('تعذر قراءة الملف');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        // إظهار رسالة تنبيه سريعة (Toast)
+        let toastTimeout;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex');
+            }, 2600);
+        }
+
+        // حماية النصوص المدخلة من XSS
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/[&<>"']/g, function(m) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+            });
+        }
+    </script>
+</body>
+</html>

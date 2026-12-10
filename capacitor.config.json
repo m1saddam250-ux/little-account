@@ -1,0 +1,10 @@
+{
+  "appId": "com.littleaccountant.mobile",
+  "appName": "المحاسب الصغير",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "plugins": {
+    "SplashScreen": {"launchShowDuration": 0},
+    "StatusBar": {"style": "DARK", "backgroundColor": "#0f172a"}
+  }
+}
