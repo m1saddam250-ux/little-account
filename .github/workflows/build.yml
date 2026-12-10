@@ -40,7 +40,11 @@ jobs:
           curl -fL https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/sql-wasm.wasm -o www/vendor/sql-wasm.wasm
           curl -fL https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2 -o www/vendor/supabase.js
           curl -fL https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.js -o www/vendor/lucide.min.js
-          printf '%s\\n' '@tailwind base;' '@tailwind components;' '@tailwind utilities;' > tailwind.input.css
+          cat > tailwind.input.css <<'EOF'
+          @tailwind base;
+          @tailwind components;
+          @tailwind utilities;
+          EOF
           npx tailwindcss -i ./tailwind.input.css -o ./www/app.css --content ./index.html --minify
       - name: Add and sync Android platform
         run: |
