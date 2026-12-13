@@ -1,6 +1,7 @@
 const { app, BrowserWindow, shell, ipcMain } = require('electron');
 const { createLanServer } = require('./lan-server.cjs');
 let lanServer = null;
+ipcMain.handle('lan:qr', async (_event, value) => require('qrcode').toDataURL(value, { width: 280, margin: 2 }));
 ipcMain.handle('lan:start', async () => { if (!lanServer) lanServer = createLanServer(require('path').join(app.getPath('userData'), 'lan-events.json')); return lanServer.start(); });
 ipcMain.handle('lan:stop', async () => { if (lanServer) { await lanServer.stop(); lanServer = null; } return true; });
 const path = require('path');
