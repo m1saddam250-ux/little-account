@@ -1531,34 +1531,36 @@
         // تصدير البيانات كملف JSON (شاملاً التصنيفات المخصصة)
         async function exportBackupJSON() {
             try {
-                // انتظر اكتمال آخر كتابة في SQLite قبل أخذ النسخة.
-                await LocalDB.saveState({
-                    categories: appState.categories,
-                    accounts: appState.accounts,
-                    transactions: appState.transactions
-                });
+                await LocalDB.saveState({categories: appState.categories, accounts: appState.accounts, transactions: appState.transactions});
                 const backup = {
-                    app: 'المحاسب الصغير',
-                    formatVersion: 2,
-                    exportedAt: new Date().toISOString(),
-                    categories: appState.categories,
-                    accounts: appState.accounts,
-                    transactions: appState.transactions
+                    app: 'المحاسب الصغير', formatVersion: 2, exportedAt: new Date().toISOString(),
+                    categories: appState.categories, accounts: appState.accounts, transactions: appState.transactions
                 };
-                const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `نسخة_المحاسب_الصغير_${new Date().toISOString().split('T')[0]}.json`;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                // لا تلغِ رابط الملف فوراً؛ بعض متصفحات Android تحتاج مهلة لبدء التنزيل.
-                setTimeout(() => URL.revokeObjectURL(url), 30000);
-                showToast('تم تجهيز النسخة الاحتياطية وتنزيلها');
-            } catch (err) {
-                console.error('Backup export failed:', err);
-                showToast('تعذر إنشاء النسخة الاحتياطية: ' + (err.message || err));
+                const json = JSON.stringify(backup, null, 2);
+                const fileName = `نسخة_المحاسب_الصغير_${new Date().toISOString().slice(0,10)}.json`;
+                const nativeSave = window.Capacitor?.Plugins?.SaveFile;
+                if (nativeSave?.saveFile) {
+                    const bytes = new TextEncoder().encode(json);
+                    let binary = '';
+                    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+                    const result = await nativeSave.saveFile({fileName, contentBase64: btoa(binary)});
+                    showToast(result?.cancelled ? 'تم إلغاء حفظ النسخة الاحتياطية' : 'تم حفظ النسخة الاحتياطية في المكان الذي اخترته');
+                    return;
+                }
+                const blob = new Blob([json], {type:'application/json;charset=utf-8'});
+                if (window.showSaveFilePicker) {
+                    const handle = await window.showSaveFilePicker({suggestedName:fileName, types:[{description:'نسخة احتياطية JSON',accept:{'application/json':['.json']}}]});
+                    const writable = await handle.createWritable(); await writable.write(blob); await writable.close();
+                    showToast('تم حفظ النسخة الاحتياطية'); return;
+                }
+                const url = URL.createObjectURL(blob), a = document.createElement('a');
+                a.href=url; a.download=fileName; document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(()=>URL.revokeObjectURL(url),30000);
+                showToast('بدأ تنزيل النسخة الاحتياطية');
+            } catch(err) {
+                if (err?.name === 'AbortError') { showToast('تم إلغاء حفظ النسخة الاحتياطية'); return; }
+                console.error('Backup export failed:',err);
+                showToast('تعذر حفظ النسخة الاحتياطية: '+(err.message||err));
             }
         }
 
