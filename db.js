@@ -93,6 +93,22 @@
     return queue;
   }
 
+  async function seedOutbox() {
+    queue = queue.then(async () => {
+      const state = getState() || { categories: [], accounts: [], transactions: [] };
+      const changedAt = new Date().toISOString();
+      for (const type of ['categories', 'accounts', 'transactions']) {
+        for (const item of (state[type] || [])) {
+          const seq = nextSeq();
+          sql('INSERT INTO outbox(seq,entity_type,entity_id,operation,payload,changed_at,device_id) VALUES(?,?,?,?,?,?,?)',
+            [seq, type, String(item.id), 'upsert', safeJson(item), changedAt, deviceId]);
+        }
+      }
+      await persist();
+    });
+    return queue;
+  }
+
   async function getOutbox() {
     await queue;
     return all('SELECT seq,entity_type,entity_id,operation,payload,changed_at,device_id FROM outbox ORDER BY seq').map(r => ({
@@ -136,5 +152,5 @@
   }
   async function getRemoteCursor() { await queue; return Number(getMeta('remote_cursor')); }
 
-  window.LocalDB = { init, loadState: async () => { await queue; return getState(); }, saveState, getOutbox, acknowledgeOutbox, applyRemoteEvents, getRemoteCursor, deviceId };
+  window.LocalDB = { init, seedOutbox, loadState: async () => { await queue; return getState(); }, saveState, getOutbox, acknowledgeOutbox, applyRemoteEvents, getRemoteCursor, deviceId };
 })();
