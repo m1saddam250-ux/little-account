@@ -53,6 +53,9 @@
     <script src="./config.js"></script>
     <script src="./db.js"></script>
     <script src="./sync.js"></script>
+    <script src="./vendor/qrcode.min.js"></script>
+    <script src="./vendor/jsQR.js"></script>
+    <script src="./lan.js"></script>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans antialiased selection:bg-emerald-500 selection:text-white">
 
@@ -86,6 +89,7 @@
                     <button onclick="openBackupModal()" class="p-2.5 rounded-full hover:bg-white/10 transition tap-effect" title="النسخ الاحتياطي والبيانات">
                         <i data-lucide="database-backup" class="w-5 h-5 text-emerald-400"></i>
                     </button>
+                    <button onclick="openLanSync()" class="p-2.5 rounded-full hover:bg-white/10 transition tap-effect" title="ربط محلي عبر QR"><i data-lucide="qr-code" class="w-5 h-5 text-emerald-300"></i></button>
                     <button onclick="startCloudSync()" class="p-2.5 rounded-full hover:bg-white/10 transition tap-effect" title="تسجيل الدخول والمزامنة السحابية">
                         <i data-lucide="cloud-upload" class="w-5 h-5 text-sky-300"></i>
                     </button>
