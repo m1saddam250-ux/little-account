@@ -666,9 +666,10 @@
                 accounts: appState.accounts,
                 transactions: appState.transactions
             };
-            LocalDB.saveState(snapshot).catch(e => {
+            return LocalDB.saveState(snapshot).catch(e => {
                 console.error('SQLite save failed:', e);
                 showToast('حدث خطأ أثناء حفظ البيانات في قاعدة البيانات المحلية');
+                throw e;
             });
         }
 
@@ -1438,25 +1439,37 @@
         }
 
         // تصدير البيانات كملف JSON (شاملاً التصنيفات المخصصة)
-        function exportBackupJSON() {
-            const dataStr = JSON.stringify({
-                app: 'المحاسب الصغير',
-                exportedAt: new Date().toISOString(),
-                categories: appState.categories,
-                accounts: appState.accounts,
-                transactions: appState.transactions
-            }, null, 2);
-
-            const blob = new Blob([dataStr], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `نسخة_المحاسب_الصغير_${new Date().toISOString().split('T')[0]}.json`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-            showToast('تم تنزيل النسخة الاحتياطية');
+        async function exportBackupJSON() {
+            try {
+                // انتظر اكتمال آخر كتابة في SQLite قبل أخذ النسخة.
+                await LocalDB.saveState({
+                    categories: appState.categories,
+                    accounts: appState.accounts,
+                    transactions: appState.transactions
+                });
+                const backup = {
+                    app: 'المحاسب الصغير',
+                    formatVersion: 2,
+                    exportedAt: new Date().toISOString(),
+                    categories: appState.categories,
+                    accounts: appState.accounts,
+                    transactions: appState.transactions
+                };
+                const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `نسخة_المحاسب_الصغير_${new Date().toISOString().split('T')[0]}.json`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                // لا تلغِ رابط الملف فوراً؛ بعض متصفحات Android تحتاج مهلة لبدء التنزيل.
+                setTimeout(() => URL.revokeObjectURL(url), 30000);
+                showToast('تم تجهيز النسخة الاحتياطية وتنزيلها');
+            } catch (err) {
+                console.error('Backup export failed:', err);
+                showToast('تعذر إنشاء النسخة الاحتياطية: ' + (err.message || err));
+            }
         }
 
         // تصدير تقرير نصي شامل
@@ -1490,33 +1503,35 @@
         }
 
         // استيراد نسخة احتياطية JSON (شاملاً التصنيفات المخصصة)
-        function importBackupJSON(event) {
-            const file = event.target.files[0];
+        async function importBackupJSON(event) {
+            const file = event.target.files && event.target.files[0];
             if (!file) return;
-
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                try {
-                    const data = JSON.parse(e.target.result);
-                    if (Array.isArray(data.accounts) && Array.isArray(data.transactions)) {
-                        const importedCats = Array.isArray(data.categories) ? data.categories : [];
-                        const customCats = importedCats.filter(c => !DEFAULT_CATEGORIES.some(d => d.id === c.id));
-                        appState.categories = [...DEFAULT_CATEGORIES, ...customCats];
-                        appState.accounts = data.accounts;
-                        appState.transactions = data.transactions;
-                        saveData();
-                        updateUI();
-                        closeModal('modal-backup');
-                        showToast('تمت استعادة البيانات والتصنيفات بنجاح!');
-                    } else {
-                        showToast('صيغة الملف غير صالحة');
-                    }
-                } catch (err) {
-                    showToast('تعذر قراءة الملف');
+            try {
+                const data = JSON.parse(await file.text());
+                if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.transactions)) {
+                    throw new Error('صيغة ملف النسخة الاحتياطية غير صالحة');
                 }
-            };
-            reader.readAsText(file);
-            event.target.value = '';
+                const importedCats = Array.isArray(data.categories) ? data.categories : [];
+                const customCats = importedCats.filter(c => !DEFAULT_CATEGORIES.some(d => d.id === c.id));
+                const nextState = {
+                    categories: [...DEFAULT_CATEGORIES, ...customCats],
+                    accounts: data.accounts,
+                    transactions: data.transactions
+                };
+                // اكتب إلى قاعدة البيانات وانتظر نجاح الحفظ قبل تحديث الواجهة.
+                await LocalDB.saveState(nextState);
+                appState.categories = nextState.categories;
+                appState.accounts = nextState.accounts;
+                appState.transactions = nextState.transactions;
+                updateUI();
+                closeModal('modal-backup');
+                showToast('تمت استعادة البيانات وحفظها محلياً بنجاح');
+            } catch (err) {
+                console.error('Backup restore failed:', err);
+                showToast('تعذرت استعادة النسخة: ' + (err.message || err));
+            } finally {
+                event.target.value = '';
+            }
         }
 
         // إظهار رسالة تنبيه سريعة (Toast)
