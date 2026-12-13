@@ -54,7 +54,7 @@ jobs:
           python3 - <<'PY'
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p, encoding="utf-8").read()
-          s = s.replace("<application", '<uses-permission android:name="android.permission.CAMERA" />\\n    <application android:usesCleartextTraffic="true"', 1)
+          s = s.replace("<application", '<uses-permission android:name="android.permission.CAMERA" />' + chr(10) + '    <application android:usesCleartextTraffic="true"', 1)
           open(p, "w", encoding="utf-8").write(s)
           PY
           npx cap sync android
