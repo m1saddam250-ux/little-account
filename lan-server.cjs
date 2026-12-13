@@ -1,5 +1,5 @@
 const http=require('http'),os=require('os'),crypto=require('crypto'),fs=require('fs'),path=require('path');
-function addresses(){const a=[];for(const ns of Object.values(os.networkInterfaces()))for(const n of ns||[])if(n.family==='IPv4'&&!n.internal&&(/^(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)/.test(n.address)))a.push(n.address);return [...new Set(a)];}
+function addresses(){const a=[];for(const ns of Object.values(os.networkInterfaces()))for(const n of ns||[])if(n.family==='IPv4'&&!n.internal&&(/^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(n.address)))a.push(n.address);return [...new Set(a)];}
 function createLanServer(file){let server,token,events=[],nextId=1;
 function load(){try{const d=JSON.parse(fs.readFileSync(file,'utf8'));events=d.events||[];nextId=d.nextId||((events.at(-1)?.id||0)+1);}catch{events=[];nextId=1;}}
 function save(){fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify({events,nextId}));fs.renameSync(tmp,file);}
