@@ -441,7 +441,7 @@
           <div><label class="block text-xs font-bold mb-1">من تاريخ</label><input id="report-date-from" type="date" class="w-full p-3 border rounded-xl"></div>
           <div><label class="block text-xs font-bold mb-1">إلى تاريخ</label><input id="report-date-to" type="date" class="w-full p-3 border rounded-xl"></div>
           <div><label class="block text-xs font-bold mb-1">التصنيف</label><select id="report-category" class="w-full p-3 border rounded-xl"><option value="all">جميع التصنيفات</option></select></div>
-          <div><label class="block text-xs font-bold mb-1">الحساب</label><select id="report-account" class="w-full p-3 border rounded-xl"><option value="all">جميع الحسابات</option></select></div>
+          <div><label class="block text-xs font-bold mb-1">العميل</label><select id="report-account" class="w-full p-3 border rounded-xl"><option value="all">جميع الحسابات</option></select></div>
           <div><label class="block text-xs font-bold mb-1">نوع العملية</label><select id="report-type" class="w-full p-3 border rounded-xl"><option value="all">الكل (قبض وصرف)</option><option value="for_you">المقبوضات / لك</option><option value="on_you">المدفوعات / عليك</option></select></div>
           <button onclick="exportFilteredPDF()" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2"><i data-lucide="file-down"></i> إنشاء وطباعة PDF</button>
           <p class="text-[11px] text-slate-500 text-center">بعد فتح صفحة الطباعة اختر «حفظ كملف PDF» من خيارات الطابعة.</p>
@@ -483,7 +483,7 @@
 
                 <button onclick="openReportsModal()" class="w-full flex items-center justify-between p-3.5 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-xl text-violet-900 transition tap-effect">
                     <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-lg bg-violet-600 text-white flex items-center justify-center"><i data-lucide="file-pdf" class="w-5 h-5"></i></div>
-                    <div class="text-right"><div class="text-sm font-extrabold">تقارير PDF التفصيلية</div><div class="text-[11px] text-violet-700">تصفية حسب التاريخ والتصنيف والحساب</div></div></div>
+                    <div class="text-right"><div class="text-sm font-extrabold">تقارير PDF التفصيلية</div><div class="text-[11px] text-violet-700">تصفية حسب التاريخ والتصنيف والعميل</div></div></div>
                     <i data-lucide="chevron-left" class="w-5 h-5"></i>
                 </button>
 
@@ -1267,7 +1267,7 @@
             const cat = document.getElementById('report-category');
             const account = document.getElementById('report-account');
             cat.innerHTML = '<option value="all">جميع التصنيفات</option>' + appState.categories.map(c => '<option value="' + escapeHtml(String(c.id)) + '">' + escapeHtml(c.name) + '</option>').join('');
-            account.innerHTML = '<option value="all">جميع الحسابات</option>' + appState.accounts.map(a => '<option value="' + escapeHtml(String(a.id)) + '">' + escapeHtml(a.name) + '</option>').join('');
+            account.innerHTML = '<option value="all">جميع العملاء</option>' + appState.accounts.map(a => '<option value="' + escapeHtml(String(a.id)) + '">' + escapeHtml(a.name) + '</option>').join('');
             openModal('modal-reports');
             if (window.lucide) lucide.createIcons();
         }
@@ -1315,9 +1315,9 @@
             if (!w) { showToast('اسمح بفتح النوافذ المنبثقة لإنشاء التقرير'); return; }
             w.document.open();
             w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تقرير المحاسب الصغير</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#172033}h1{text-align:center;font-size:22px}p{margin:8px 0}.meta{background:#f1f5f9;padding:12px;border-radius:8px;margin:16px 0}table{width:100%;border-collapse:collapse;margin:14px 0;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:right}th{background:#e2e8f0}.totals{max-width:700px}.foot{margin-top:24px;text-align:center;color:#64748b;font-size:11px}@media print{body{margin:10mm}button{display:none}tr{break-inside:avoid}}</style></head><body>');
-            w.document.write('<h1>تقرير مالي — المحاسب الصغير</h1><div class="meta"><p><b>الفترة:</b> '+esc(period)+'</p><p><b>التصنيف:</b> '+esc(categoryId==='all'?'جميع التصنيفات':categories.get(categoryId)?.name || '—')+'</p><p><b>الحساب:</b> '+esc(accountId==='all'?'جميع الحسابات':accounts.get(accountId)?.name || '—')+'</p><p><b>عدد العمليات:</b> '+rows.length+'</p><p><b>تاريخ إصدار التقرير:</b> '+new Date().toLocaleString('ar')}</div>');
+            w.document.write('<h1>تقرير مالي — المحاسب الصغير</h1><div class="meta"><p><b>الفترة:</b> '+esc(period)+'</p><p><b>التصنيف:</b> '+esc(categoryId==='all'?'جميع التصنيفات':categories.get(categoryId)?.name || '—')+'</p><p><b>العميل:</b> '+esc(accountId==='all'?'جميع العملاء':accounts.get(accountId)?.name || '—')+'</p><p><b>عدد العمليات:</b> '+rows.length+'</p><p><b>تاريخ إصدار التقرير:</b> '+new Date().toLocaleString('ar')}</div>');
             w.document.write('<h3>ملخص الإجماليات حسب العملة</h3><table class="totals"><thead><tr><th>العملة</th><th>إجمالي القبض</th><th>إجمالي الصرف</th><th>الصافي</th></tr></thead><tbody>'+summary+'</tbody></table>');
-            w.document.write('<h3>تفاصيل العمليات</h3><table><thead><tr><th>#</th><th>التاريخ</th><th>الحساب</th><th>التصنيف</th><th>النوع</th><th>البيان</th><th>المبلغ</th></tr></thead><tbody>'+body+'</tbody></table><div class="foot">تم إنشاء التقرير بواسطة تطبيق المحاسب الصغير</div><script>window.onload=()=>setTimeout(()=>window.print(),350);<\/script></body></html>');
+            w.document.write('<h3>تفاصيل العمليات</h3><table><thead><tr><th>#</th><th>التاريخ</th><th>العميل</th><th>التصنيف</th><th>النوع</th><th>البيان</th><th>المبلغ</th></tr></thead><tbody>'+body+'</tbody></table><div class="foot">تم إنشاء التقرير بواسطة تطبيق المحاسب الصغير</div><script>window.onload=()=>setTimeout(()=>window.print(),350);<\/script></body></html>');
             w.document.close();
             closeModal('modal-reports');
         }
@@ -1536,15 +1536,20 @@
                     app: 'المحاسب الصغير', formatVersion: 2, exportedAt: new Date().toISOString(),
                     categories: appState.categories, accounts: appState.accounts, transactions: appState.transactions
                 };
+                const input = document.getElementById('backup-file-name');
+                let fileName = (input?.value || '').trim() || ('نسخة_المحاسب_الصغير_' + new Date().toISOString().slice(0,10));
+                fileName = fileName.replace(/[\\/:*?"<>|]/g, '_');
+                if (!fileName.toLowerCase().endsWith('.json')) fileName += '.json';
                 const json = JSON.stringify(backup, null, 2);
-                const fileName = `نسخة_المحاسب_الصغير_${new Date().toISOString().slice(0,10)}.json`;
-                const nativeSave = window.Capacitor?.Plugins?.SaveFile;
-                if (nativeSave?.saveFile) {
+                const plugins = window.Capacitor?.Plugins;
+                const fs = plugins?.Filesystem, share = plugins?.Share;
+                if (fs?.writeFile && share?.share) {
                     const bytes = new TextEncoder().encode(json);
                     let binary = '';
                     for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-                    const result = await nativeSave.saveFile({fileName, contentBase64: btoa(binary)});
-                    showToast(result?.cancelled ? 'تم إلغاء حفظ النسخة الاحتياطية' : 'تم حفظ النسخة الاحتياطية في المكان الذي اخترته');
+                    const saved = await fs.writeFile({path:fileName, data:btoa(binary), directory:'CACHE', recursive:true});
+                    await share.share({title:'نسخة احتياطية للمحاسب الصغير', text:'اختر تطبيق الملفات أو وجهة الحفظ لحفظ النسخة.', files:[saved.uri], dialogTitle:'اختر مكان حفظ النسخة'});
+                    showToast('اختر مكان الحفظ من قائمة المشاركة');
                     return;
                 }
                 const blob = new Blob([json], {type:'application/json;charset=utf-8'});
