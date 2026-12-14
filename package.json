@@ -24,13 +24,15 @@
     "qrcode": "^1.5.4",
     "jsqr": "^1.4.0",
     "@capacitor/filesystem": "^7.1.4",
-    "@capacitor/share": "^7.0.2"
+    "@capacitor/share": "^7.0.2",
+    "@capgo/capacitor-printer": "^7.0.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.3",
     "electron": "^37.2.6",
     "electron-builder": "^26.0.12",
-    "tailwindcss": "^3.4.17"
+    "tailwindcss": "^3.4.17",
+    "esbuild": "^0.25.5"
   },
   "build": {
     "appId": "com.littleaccountant.desktop",
