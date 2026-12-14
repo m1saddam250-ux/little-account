@@ -36,6 +36,7 @@ jobs:
         run: |
           mkdir -p www/vendor
           cp node_modules/jsqr/dist/jsQR.js www/vendor/
+          npx esbuild src/printer-entry.js --bundle --format=iife --outfile=www/vendor/printer.js
           cp index.html db.js sync.js lan.js config.js www/
           curl -fL https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/sql-wasm.js -o www/vendor/sql-wasm.js
           curl -fL https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/sql-wasm.wasm -o www/vendor/sql-wasm.wasm
@@ -79,6 +80,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path www/vendor | Out-Null
           Copy-Item node_modules/jsqr/dist/jsQR.js -Destination www/vendor/
+          npx esbuild src/printer-entry.js --bundle --format=iife --outfile=www/vendor/printer.js
           Copy-Item index.html,db.js,sync.js,lan.js,config.js -Destination www/
           Invoke-WebRequest https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/sql-wasm.js -OutFile www/vendor/sql-wasm.js
           Invoke-WebRequest https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/sql-wasm.wasm -OutFile www/vendor/sql-wasm.wasm
