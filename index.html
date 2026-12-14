@@ -55,6 +55,7 @@
     <script src="./sync.js"></script>
     <script src="./vendor/qrcode.min.js"></script>
     <script src="./vendor/jsQR.js"></script>
+    <script src="./vendor/printer.js"></script>
     <script src="./lan.js"></script>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans antialiased selection:bg-emerald-500 selection:text-white">
@@ -445,6 +446,21 @@
           <div><label class="block text-xs font-bold mb-1">نوع العملية</label><select id="report-type" class="w-full p-3 border rounded-xl"><option value="all">الكل (قبض وصرف)</option><option value="for_you">المقبوضات / لك</option><option value="on_you">المدفوعات / عليك</option></select></div>
           <button onclick="exportFilteredPDF()" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2"><i data-lucide="file-down"></i> إنشاء وطباعة PDF</button>
           <p class="text-[11px] text-slate-500 text-center">بعد فتح صفحة الطباعة اختر «حفظ كملف PDF» من خيارات الطابعة.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- معاينة التقرير مع زر العودة للتطبيق -->
+    <div id="report-preview" class="fixed inset-0 z-[100] bg-slate-900/80 hidden flex-col p-2 sm:p-5" dir="rtl">
+      <div class="bg-white rounded-2xl w-full max-w-5xl mx-auto flex flex-col h-full overflow-hidden shadow-2xl">
+        <div class="p-3 border-b flex items-center justify-between gap-2">
+          <h2 class="font-extrabold text-slate-800">معاينة التقرير المالي</h2>
+          <button type="button" onclick="closeReportPreview()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-800 font-bold">العودة إلى البرنامج</button>
+        </div>
+        <iframe id="report-preview-frame" title="معاينة التقرير" class="w-full flex-1 bg-white"></iframe>
+        <div class="p-3 border-t flex gap-2">
+          <button type="button" onclick="saveCurrentReportPDF()" class="flex-1 py-3 rounded-xl bg-violet-600 text-white font-extrabold">حفظ التقرير PDF</button>
+          <button type="button" onclick="closeReportPreview()" class="px-5 py-3 rounded-xl bg-slate-100 text-slate-800 font-bold">رجوع</button>
         </div>
       </div>
     </div>
@@ -1276,6 +1292,8 @@
             if (window.lucide) lucide.createIcons();
         }
 
+        let currentReportHtml = '';
+
         function exportFilteredPDF() {
             const from = document.getElementById('report-date-from').value;
             const to = document.getElementById('report-date-to').value;
@@ -1285,7 +1303,7 @@
             if (from && to && from > to) { showToast('تاريخ البداية يجب أن يسبق تاريخ النهاية'); return; }
 
             const accounts = new Map(appState.accounts.map(a => [String(a.id), a]));
-            const categories = new Map(appState.categories.map(c => [String(c.id), c]));
+            const categories = new Map(appState.categories.map(a => [String(a.id), a]));
             const rows = appState.transactions.filter(tx => {
                 const acc = accounts.get(String(tx.accountId));
                 if (!acc) return false;
@@ -1296,34 +1314,62 @@
                 if (type !== 'all' && tx.type !== type) return false;
                 return true;
             }).sort((a,b) => String(a.date).localeCompare(String(b.date)));
-
             if (!rows.length) { showToast('لا توجد عمليات تطابق خيارات التقرير'); return; }
 
+            const esc = value => escapeHtml(String(value ?? ''));
             const totals = {};
-            Object.keys(CURRENCIES).forEach(c => totals[c] = {in:0,out:0});
             rows.forEach(tx => {
                 const c = totals[tx.currency] || (totals[tx.currency] = {in:0,out:0});
                 if (tx.type === 'for_you') c.in += Number(tx.amount)||0; else c.out += Number(tx.amount)||0;
             });
-            const esc = value => escapeHtml(String(value ?? ''));
             const period = (from || 'بداية السجل') + ' — ' + (to || 'حتى الآن');
-            const summary = Object.entries(totals).filter(([,v]) => v.in || v.out).map(([c,v]) =>
+            const summary = Object.entries(totals).map(([c,v]) =>
                 '<tr><td>'+esc(CURRENCIES[c]?.name || c)+'</td><td>'+formatNumber(v.in)+'</td><td>'+formatNumber(v.out)+'</td><td>'+formatNumber(v.in-v.out)+'</td></tr>'
             ).join('');
             const body = rows.map((tx,i) => {
                 const acc = accounts.get(String(tx.accountId));
-                const cat = categories.get(String(acc.category));
-                return '<tr><td>'+(i+1)+'</td><td>'+esc(tx.date)+'</td><td>'+esc(acc.name)+'</td><td>'+esc(cat?.name || '—')+'</td><td>'+esc(tx.type === 'for_you' ? 'قبض' : 'صرف')+'</td><td>'+esc(tx.note || '')+'</td><td>'+formatNumber(tx.amount)+' '+esc(CURRENCIES[tx.currency]?.symbol || tx.currency)+'</td></tr>';
+                const cat = categories.get(String(acc?.category));
+                return '<tr><td>'+(i+1)+'</td><td>'+esc(tx.date)+'</td><td>'+esc(acc?.name || '—')+'</td><td>'+esc(cat?.name || '—')+'</td><td>'+esc(tx.type === 'for_you' ? 'قبض' : 'صرف')+'</td><td>'+esc(tx.note || '')+'</td><td>'+formatNumber(tx.amount)+' '+esc(CURRENCIES[tx.currency]?.symbol || tx.currency)+'</td></tr>';
             }).join('');
-            const w = window.open('', '_blank');
-            if (!w) { showToast('اسمح بفتح النوافذ المنبثقة لإنشاء التقرير'); return; }
-            w.document.open();
-            w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تقرير المحاسب الصغير</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#172033}h1{text-align:center;font-size:22px}p{margin:8px 0}.meta{background:#f1f5f9;padding:12px;border-radius:8px;margin:16px 0}table{width:100%;border-collapse:collapse;margin:14px 0;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:right}th{background:#e2e8f0}.totals{max-width:700px}.foot{margin-top:24px;text-align:center;color:#64748b;font-size:11px}@media print{body{margin:10mm}button{display:none}tr{break-inside:avoid}}</style></head><body>');
-            w.document.write('<h1>تقرير مالي — المحاسب الصغير</h1><div class="meta"><p><b>الفترة:</b> '+esc(period)+'</p><p><b>التصنيف:</b> '+esc(categoryId==='all'?'جميع التصنيفات':categories.get(categoryId)?.name || '—')+'</p><p><b>العميل:</b> '+esc(accountId==='all'?'جميع العملاء':accounts.get(accountId)?.name || '—')+'</p><p><b>عدد العمليات:</b> '+rows.length+'</p><p><b>تاريخ إصدار التقرير:</b> '+new Date().toLocaleString("ar")+'</div>');
-            w.document.write('<h3>ملخص الإجماليات حسب العملة</h3><table class="totals"><thead><tr><th>العملة</th><th>إجمالي القبض</th><th>إجمالي الصرف</th><th>الصافي</th></tr></thead><tbody>'+summary+'</tbody></table>');
-            w.document.write('<h3>تفاصيل العمليات</h3><table><thead><tr><th>#</th><th>التاريخ</th><th>العميل</th><th>التصنيف</th><th>النوع</th><th>البيان</th><th>المبلغ</th></tr></thead><tbody>'+body+'</tbody></table><div class="foot">تم إنشاء التقرير بواسطة تطبيق المحاسب الصغير</div><script>window.onload=()=>setTimeout(()=>window.print(),350);<\/script></body></html>');
-            w.document.close();
+            currentReportHtml = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تقرير المحاسب الصغير</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#172033;direction:rtl}h1{text-align:center;font-size:22px}h3{margin-top:28px}p{margin:8px 0}.meta{background:#f1f5f9;padding:12px;border-radius:8px;margin:16px 0}table{width:100%;border-collapse:collapse;margin:14px 0;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:right}th{background:#e2e8f0}.foot{margin-top:24px;text-align:center;color:#64748b;font-size:11px}tr{break-inside:avoid}@page{size:A4;margin:12mm}</style></head><body>'
+              + '<h1>تقرير مالي — المحاسب الصغير</h1><div class="meta"><p><b>الفترة:</b> '+esc(period)+'</p><p><b>التصنيف:</b> '+esc(categoryId==='all'?'جميع التصنيفات':categories.get(categoryId)?.name || '—')+'</p><p><b>العميل:</b> '+esc(accountId==='all'?'جميع العملاء':accounts.get(accountId)?.name || '—')+'</p><p><b>عدد العمليات:</b> '+rows.length+'</p><p><b>تاريخ إصدار التقرير:</b> '+new Date().toLocaleString("ar")+'</p></div>'
+              + '<h3>ملخص الإجماليات حسب العملة</h3><table><thead><tr><th>العملة</th><th>إجمالي القبض</th><th>إجمالي الصرف</th><th>الصافي</th></tr></thead><tbody>'+summary+'</tbody></table>'
+              + '<h3>تفاصيل العمليات</h3><table><thead><tr><th>#</th><th>التاريخ</th><th>العميل</th><th>التصنيف</th><th>النوع</th><th>البيان</th><th>المبلغ</th></tr></thead><tbody>'+body+'</tbody></table><div class="foot">تم إنشاء التقرير بواسطة تطبيق المحاسب الصغير</div></body></html>';
+            document.getElementById('report-preview-frame').srcdoc = currentReportHtml;
             closeModal('modal-reports');
+            const preview = document.getElementById('report-preview');
+            preview.classList.remove('hidden');
+            preview.classList.add('flex');
+        }
+
+        async function saveCurrentReportPDF() {
+            if (!currentReportHtml) { showToast('لا يوجد تقرير جاهز للحفظ'); return; }
+            const filename = 'تقرير_المحاسب_الصغير_' + new Date().toISOString().slice(0,10) + '.pdf';
+            try {
+                if (window.desktopBridge?.savePdf) {
+                    const result = await window.desktopBridge.savePdf({html: currentReportHtml, filename});
+                    if (result?.canceled) return;
+                    showToast('تم حفظ التقرير PDF في المكان الذي اخترته');
+                } else if (window.ReportPrinter?.printHtml) {
+                    await window.ReportPrinter.printHtml({html: currentReportHtml, name: filename.replace(/\.pdf$/i,'')});
+                    showToast('اختر «حفظ كملف PDF» من نافذة الطباعة');
+                } else {
+                    const frame = document.getElementById('report-preview-frame');
+                    frame.contentWindow.focus();
+                    frame.contentWindow.print();
+                }
+            } catch (err) {
+                console.error('PDF export failed:', err);
+                showToast('تعذر إنشاء PDF: ' + (err.message || err));
+            }
+        }
+
+        function closeReportPreview() {
+            const preview = document.getElementById('report-preview');
+            preview.classList.add('hidden');
+            preview.classList.remove('flex');
+            document.getElementById('report-preview-frame').srcdoc = '';
+            currentReportHtml = '';
         }
 
         function openBackupModal() {
