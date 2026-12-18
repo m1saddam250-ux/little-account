@@ -433,6 +433,22 @@
         </div>
     </div>
 
+    <div id="modal-edit-transaction" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between pb-3 mb-4 border-b"><h2 class="text-lg font-extrabold">تعديل العملية المالية</h2><button type="button" onclick="closeModal('modal-edit-transaction')" class="p-2 rounded-full bg-slate-100"><i data-lucide="x"></i></button></div>
+        <form onsubmit="saveEditedTransaction(event)" class="space-y-3">
+          <div><label class="block text-xs font-bold mb-1">الحساب / العميل</label><select id="edit-tx-account" required class="w-full p-3 border rounded-xl"></select></div>
+          <div><label class="block text-xs font-bold mb-1">التصنيف</label><select id="edit-tx-category" required class="w-full p-3 border rounded-xl"></select></div>
+          <div><label class="block text-xs font-bold mb-1">نوع العملية</label><select id="edit-tx-type" class="w-full p-3 border rounded-xl"><option value="for_you">لك (دائن / قبض)</option><option value="on_you">عليك (مدين / صرف)</option></select></div>
+          <div><label class="block text-xs font-bold mb-1">المبلغ</label><input id="edit-tx-amount" type="number" min="0.01" step="any" required class="w-full p-3 border rounded-xl"></div>
+          <div><label class="block text-xs font-bold mb-1">العملة</label><select id="edit-tx-currency" class="w-full p-3 border rounded-xl"><option value="YER">ريال يمني</option><option value="SAR">ريال سعودي</option><option value="USD">دولار أمريكي</option></select></div>
+          <div><label class="block text-xs font-bold mb-1">التاريخ</label><input id="edit-tx-date" type="date" required class="w-full p-3 border rounded-xl"></div>
+          <div><label class="block text-xs font-bold mb-1">البيان / الملاحظات</label><textarea id="edit-tx-note" rows="2" class="w-full p-3 border rounded-xl"></textarea></div>
+          <div class="flex gap-2 pt-2"><button type="button" onclick="closeModal('modal-edit-transaction')" class="flex-1 bg-slate-100 text-slate-700 font-bold py-3 rounded-xl">إلغاء</button><button type="submit" class="flex-1 bg-emerald-600 text-white font-bold py-3 rounded-xl">حفظ التعديلات</button></div>
+        </form>
+      </div>
+    </div>
+
     <!-- نافذة إعداد التقارير PDF -->
     <div id="modal-reports" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
       <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
@@ -653,6 +669,7 @@
             selectedAccountId: null,
             returnToNewAccountModal: false,
             editingCategoryId: null,
+            editingTransactionId: null,
             selectedNewCatColor: 'purple',
             selectedNewCatIcon: 'tag'
         };
@@ -1177,9 +1194,7 @@
                             <span class="text-sm font-extrabold ${amountColor}" dir="ltr">
                                 ${formatNumber(tx.amount)} ${CURRENCIES[tx.currency].symbol}
                             </span>
-                            <button onclick="promptDeleteTransaction('${tx.id}')" class="text-slate-300 hover:text-rose-500 transition p-1" title="حذف العملية">
-                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                            </button>
+                            <div class="flex items-center gap-1"><button onclick="openEditTransaction('${tx.id}')" class="text-slate-400 hover:text-blue-600 transition p-1" title="تعديل أو نقل العملية"><i data-lucide="pencil" class="w-4 h-4"></i></button><button onclick="promptDeleteTransaction('${tx.id}')" class="text-slate-300 hover:text-rose-500 transition p-1" title="حذف العملية"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>
                         </div>
                     </div>
                 `;
@@ -1257,6 +1272,48 @@
             openModal('modal-confirm');
         }
 
+        function openEditTransaction(txId) {
+            const tx = appState.transactions.find(t => String(t.id) === String(txId));
+            if (!tx) return;
+            appState.editingTransactionId = tx.id;
+            const accountSelect = document.getElementById('edit-tx-account');
+            const categorySelect = document.getElementById('edit-tx-category');
+            accountSelect.innerHTML = appState.accounts.map(a => '<option value="'+escapeHtml(String(a.id))+'">'+escapeHtml(a.name)+'</option>').join('');
+            categorySelect.innerHTML = appState.categories.map(c => '<option value="'+escapeHtml(String(c.id))+'">'+escapeHtml(c.name)+'</option>').join('');
+            accountSelect.value = String(tx.accountId);
+            const currentAccount = appState.accounts.find(a => String(a.id) === String(tx.accountId));
+            categorySelect.value = String(tx.categoryId || currentAccount?.category || appState.categories[0]?.id || '');
+            document.getElementById('edit-tx-type').value = tx.type || 'for_you';
+            document.getElementById('edit-tx-amount').value = tx.amount;
+            document.getElementById('edit-tx-currency').value = tx.currency || 'YER';
+            document.getElementById('edit-tx-date').value = tx.date || new Date().toISOString().slice(0,10);
+            document.getElementById('edit-tx-note').value = tx.note || '';
+            openModal('modal-edit-transaction');
+        }
+
+        function saveEditedTransaction(e) {
+            e.preventDefault();
+            const tx = appState.transactions.find(t => String(t.id) === String(appState.editingTransactionId));
+            if (!tx) { showToast('لم يتم العثور على العملية'); return; }
+            const accountId = document.getElementById('edit-tx-account').value;
+            const categoryId = document.getElementById('edit-tx-category').value;
+            const amount = Number(document.getElementById('edit-tx-amount').value);
+            const date = document.getElementById('edit-tx-date').value;
+            if (!accountId || !categoryId || !Number.isFinite(amount) || amount <= 0 || !date) { showToast('تحقق من الحساب والتصنيف والمبلغ والتاريخ'); return; }
+            tx.accountId = accountId;
+            tx.categoryId = categoryId;
+            tx.type = document.getElementById('edit-tx-type').value;
+            tx.amount = amount;
+            tx.currency = document.getElementById('edit-tx-currency').value;
+            tx.date = date;
+            tx.note = document.getElementById('edit-tx-note').value.trim();
+            saveData();
+            updateUI();
+            closeModal('modal-edit-transaction');
+            appState.editingTransactionId = null;
+            showToast('تم تعديل العملية ونقلها بنجاح');
+        }
+
         function promptDeleteTransaction(txId) {
             showConfirm('حذف العملية', 'هل أنت متأكد من حذف هذه العملية المالية؟ سيتم تعديل رصيد العميل تلقائياً.', () => {
                 appState.transactions = appState.transactions.filter(t => t.id !== txId);
@@ -1309,7 +1366,8 @@
                 if (!acc) return false;
                 if (from && String(tx.date) < from) return false;
                 if (to && String(tx.date) > to) return false;
-                if (categoryId !== 'all' && String(acc.category) !== categoryId) return false;
+                const txCategory = tx.categoryId || acc?.category;
+                if (categoryId !== 'all' && String(txCategory) !== categoryId) return false;
                 if (accountId !== 'all' && String(tx.accountId) !== accountId) return false;
                 if (type !== 'all' && tx.type !== type) return false;
                 return true;
